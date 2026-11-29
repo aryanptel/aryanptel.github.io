@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- © 2026 Aryan Patel. All rights reserved. No copying, reuse or adaptation without written permission. See LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aryan Patel — physicist, flight dynamics and synchronization</title>
+<meta name="description" content="Aryan Patel is a physicist working on flight dynamics and control, synchronization of coupled systems, and drone swarms. Fly a small plane across an illustrated map to explore his research, projects and wildlife photography.">
+<meta property="og:title" content="Aryan Patel — fly the plane to explore my work">
+<meta property="og:description" content="Physicist working on flight dynamics, synchronization and drone swarms.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aryanptel.github.io/">
+<meta name="theme-color" content="#E6DFCF">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/flightWorld.css">
+</head>
+<body>
+<div id="stage" class="stage" tabindex="0" role="application" aria-label="Aryan Patel's website as a map. Arrow keys or W A S D fly the plane: left and right turn, up takes off, down lands. Space returns to the plane. Keys 1 to 6 open a section.">
+  <canvas id="mapCanvas" aria-hidden="true"></canvas>
+  <div id="loading" class="loading">Drawing the map…</div>
+
+  <header id="topBar" class="topBar">
+    <div class="brand">
+      <div class="brandRule"></div>
+      <div class="brandText">
+        <h1 class="brandName">Aryan Patel</h1>
+        <span class="brandTag">FLY THE PLANE TO EXPLORE MY WORK</span>
+      </div>
+    </div>
+    <div id="navArea" class="navArea"></div>
+  </header>
+
+  <div id="cardArea" hidden></div>
+  <div id="promptArea" hidden></div>
+  <div id="toastArea" hidden></div>
+  <div id="noteArea" hidden></div>
+  <div id="guideArea" hidden></div>
+
+  <div id="miniBox" class="miniBox">
+    <div class="miniHead"><span>OVERVIEW</span><span>N ↑</span></div>
+    <canvas id="miniCanvas" role="img" aria-label="Map of the whole world, seen from above"></canvas>
+    <div id="logbook" class="miniFoot"></div>
+  </div>
+
+  <aside id="panel" class="panel" tabindex="-1" hidden></aside>
+</div>
+
+<noscript>
+  <p class="noscript">This map needs JavaScript. <a href="simple/">Open the simple version of the site.</a></p>
+</noscript>
+
+<script src="js/siteContent.js"></script>
+<script src="js/flightWorld.js"></script>
+</body>
+</html>

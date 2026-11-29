@@ -1,0 +1,65 @@
+// © 2026 Aryan Patel. All rights reserved. No copying, reuse or adaptation without written permission. See LICENSE.
+// Site content you can edit without touching the code.
+// Leave a value as '' to hide it (empty links are not shown; empty photos show a placeholder frame).
+
+const siteContent = {
+  email: 'arynptel@gmail.com',
+
+  links: {
+    github: 'https://github.com/aryanptel',
+    linkedin: 'https://www.linkedin.com/in/aryan-patel-96b128222/',
+    orcid: 'https://orcid.org/0009-0009-7005-9589',
+    cvPdf: '',               // e.g. 'files/aryanPatelCv.pdf' (public version: no phone number, no referees)
+    papers: 'https://scholar.google.com/citations?user=bQRvSv0AAAAJ&hl=en'   // all papers (Google Scholar)
+  },
+
+  // Publications, newest first. Shown at the end of the Research section.
+  // My own name, written exactly as in `me`, is shown in bold. Leave link '' to show the entry without a link.
+  me: 'A. Patel',
+  publications: [
+    {
+      authors: 'P. B. Gogoi, A. Prasad, A. Patel, R. Ramaswamy, D. Ghosal',
+      title: 'Dynamics of Coupled D-dimensional Stuart–Landau Oscillators',
+      venue: 'Physical Review E 112, 054221',
+      year: '2025',
+      link: 'https://doi.org/10.1103/kg1l-8dvc',
+      linkLabel: 'DOI'
+    },
+    {
+      authors: 'V. Juneja, S. Kumarasamy, A. Patel, A. Punnavajhala, R. Ramaswamy',
+      title: 'Control Strategy for Generalized Synchrony in Coupled Dynamical Systems',
+      venue: 'European Physical Journal Special Topics',
+      year: '2025',
+      link: 'https://doi.org/10.1140/epjs/s11734-025-02097-7',
+      linkLabel: 'DOI'
+    },
+    {
+      authors: 'A. Patel',
+      title: 'The Design and Control of Autonomous Swarms',
+      venue: "Master's Thesis",
+      year: '2024',
+      link: 'https://drive.google.com/file/d/1XgeaN2TDI2YtmM8sz-JviGFwUe5ga6DS/view?usp=drive_link',
+      linkLabel: 'PDF'
+    }
+  ],
+
+  // Wildlife photographs. Put image files in photos/ and fill in the fields.
+  // The flight world shows the first 6; the simple version shows all 8.
+  // Use compressed .webp or .jpg files, about 1600 px on the long side, with location (GPS) data removed.
+  photos: [
+    { src: '', species: '', place: '', alt: '' },
+    { src: '', species: '', place: '', alt: '' },
+    { src: '', species: '', place: '', alt: '' },
+    { src: '', species: '', place: '', alt: '' },
+    { src: '', species: '', place: '', alt: '' },
+    { src: '', species: '', place: '', alt: '' },
+    { src: '', species: '', place: '', alt: '' },
+    { src: '', species: '', place: '', alt: '' }
+  ],
+
+  // The photograph found at the hidden spot in the south-west corner of the map.
+  hiddenPhoto: { src: '', caption: '' },
+
+  // A few lines about you outside work (Hobbies section).
+  hobbiesNote: ''
+};
