@@ -75,6 +75,6 @@ const siteContent = {
   hiddenPhoto: { src: '', caption: '' },
 
   // A few lines about you outside work (Hobbies section).
-  hobbies: ['football', 'badminton', 'chess', 'foosball', 'trekking', 'bike rides', 'cooking'],
-  hobbiesNote: "Outside work, I like to keep moving. I play football and badminton, and take chess and foosball just as seriously. Given a free weekend, I'm out trekking or on a long bike ride, often with a camera. In the kitchen, cooking is my favourite kind of experiment, mostly with eggs."
+  hobbies: ['football', 'badminton', 'chess', 'foosball', 'trekking', 'bike rides', 'cooking', 'clap box'],
+  hobbiesNote: "Football and badminton when there's a game on; chess and foosball when there isn't. Free weekends go to trekking trails, usually with a camera along. At home I cook, mostly with eggs, and I'm learning to play the clap box."
 };

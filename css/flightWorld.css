@@ -169,7 +169,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .species { font: italic 20px var(--serif); }
 .place { font: 11px var(--mono); color: var(--inkMuted); }
 .wave { display: block; width: 100%; height: auto; margin-top: 8px; }
-.wave text { font: italic 16px var(--serif); fill: var(--ink); }
+.wave text { font: italic 14.5px var(--serif); fill: var(--ink); }
 .email { display: inline-block; margin: 2px 0 18px; font: 24px var(--serif); color: var(--accent); }
 .linkList { display: flex; flex-direction: column; font: 12px var(--mono); letter-spacing: 0.06em; }
 .linkList a { display: flex; justify-content: space-between; align-items: center; min-height: 48px; border-top: 1px solid rgba(42, 42, 38, 0.14); text-decoration: none; }
