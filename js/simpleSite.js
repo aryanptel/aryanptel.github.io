@@ -263,6 +263,40 @@ class SimpleSite {
 
   hash(i) { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); }
 
+  // Phugoid: the slow exchange of height and speed after a disturbance, a lightly damped oscillation.
+  // Height deviation h(t) = e^(−ζωt) cos(ωt) (orange) and speed deviation v(t) = e^(−ζωt) sin(ωt) (grey), a quarter period apart.
+  buildPhugoidFigure() {
+    const dampingRatio = 0.12, omega_radps = 1, time_s = 26;
+    let heightPath = '', speedPath = '';
+    for (let k = 0; k <= 140; k++) {
+      const t_s = k / 140 * time_s, envelope = Math.exp(-dampingRatio * omega_radps * t_s);
+      const x = 10 + k / 140 * 260;
+      const yHeight = 80 - 54 * envelope * Math.cos(omega_radps * t_s), ySpeed = 80 - 54 * envelope * Math.sin(omega_radps * t_s);
+      heightPath += (k ? 'L' : 'M') + x.toFixed(1) + ' ' + yHeight.toFixed(1) + ' ';
+      speedPath += (k ? 'L' : 'M') + x.toFixed(1) + ' ' + ySpeed.toFixed(1) + ' ';
+    }
+    return [{ d: speedPath, stroke: '#2A2A26', op: 0.4 }, { d: heightPath, stroke: '#A8501F', op: 1 }];
+  }
+
+  // Path planning: a smooth path threading the gaps between obstacles to a goal.
+  // Path: y(x) = 80 − 28·sin(2π(x − 14)/100); obstacles sit on the opposite side of each crest and trough.
+  buildPlanningFigure() {
+    const obstacles = [[39, 108, 14], [89, 52, 14], [139, 108, 14], [189, 52, 14], [239, 108, 14]];
+    const goal = [268, 72];
+    let d = '';
+    for (let x = 14; x <= 264; x += 2) {
+      const y = 80 - 28 * Math.sin(2 * Math.PI * (x - 14) / 100) * Math.min(1, (264 - x) / 30);
+      d += (x === 14 ? 'M' : 'L') + x + ' ' + y.toFixed(1) + ' ';
+    }
+    const discs = obstacles.map((o) => {
+      const pts = [];
+      for (let q = 0; q < 24; q++) { const a = q / 24 * 6.2832; pts.push((o[0] + o[2] * Math.cos(a)).toFixed(1) + ',' + (o[1] + o[2] * Math.sin(a)).toFixed(1)); }
+      return { pts: pts.join(' '), fill: 'rgba(42,42,38,0.16)' };
+    });
+    const flag = { pts: [goal[0], goal[1] - 8, goal[0] + 7, goal[1], goal[0], goal[1] + 8, goal[0] - 7, goal[1]].reduce((s, v, i) => s + (i % 2 ? ',' : (i ? ' ' : '')) + v, ''), fill: '#A8501F' };
+    return { paths: [{ d: d, stroke: '#A8501F', op: 1 }], tris: discs.concat([flag]) };
+  }
+
   buildFigures() {
     const syncPaths = [];
     const phases = [-2.4, -1.2, 0.3, 1.5, 2.6];
@@ -314,7 +348,8 @@ class SimpleSite {
       }
       vdpPaths.push({ d: d, stroke: j ? '#1B1B1B' : '#B5401F', op: j ? 0.45 : 1 });
     }
-    return { syncPaths: syncPaths, formPaths: formPaths, formTris: formTris, vdpPaths: vdpPaths };
+    const planning = this.buildPlanningFigure();
+    return { syncPaths: syncPaths, formPaths: formPaths, formTris: formTris, vdpPaths: vdpPaths, phugoidPaths: this.buildPhugoidFigure(), planPaths: planning.paths, planShapes: planning.tris };
   }
 
   contourTexture(i) {
@@ -366,11 +401,11 @@ class SimpleSite {
     const me = esc(siteContent.me || '');
     document.getElementById('publicationList').innerHTML = list.map((p) => {
       const authors = me ? esc(p.authors).split(me).join(`<b style="font-weight: 600; color: #1B1B1B">${me}</b>`) : esc(p.authors);
-      const link = p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color: #B5401F">${esc(p.linkLabel || 'Link')} ↗</a>` : '';
-      return `<li style="padding: 18px 0; border-top: 1px solid rgba(27,27,27,0.15)">
-        <div style="font-family: 'Fraunces', Georgia, serif; font-size: 22px; line-height: 1.3">${esc(p.title)}</div>
-        <div style="margin-top: 6px; font-size: 16px; line-height: 1.5; color: #5A564E">${authors}</div>
-        <div style="margin-top: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #B5401F">${esc(p.venue)} · ${esc(p.year)}${link}</div></li>`;
+      const link = p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; min-height: 40px; margin-top: 4px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">Read the paper ↗</a>` : '';
+      return `<article style="padding: 18px 22px 12px; border-left: 3px solid #B5401F; border-radius: 0 8px 8px 0; background: rgba(181,64,31,0.07)">
+        <div style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: #B5401F">${esc(p.venue)} · ${esc(p.year)}</div>
+        <div style="margin-top: 8px; font-family: 'Fraunces', Georgia, serif; font-size: 23px; line-height: 1.3">${esc(p.title)}</div>
+        <div style="margin-top: 6px; font-size: 16px; line-height: 1.5; color: #5A564E">${authors}</div>${link}</article>`;
     }).join('');
     document.getElementById('publications').hidden = false;
     if (siteContent.links.papers) { const a = document.getElementById('scholarLink'); a.href = siteContent.links.papers; a.hidden = false; }
@@ -383,6 +418,9 @@ class SimpleSite {
     byId('figSync').innerHTML = pathsSvg(this.figs.syncPaths);
     byId('figFormation').innerHTML = pathsSvg(this.figs.formPaths) + this.figs.formTris.map((t) => `<polygon points="${t.pts}" fill="${t.fill}"></polygon>`).join('');
     byId('figLimitCycle').innerHTML = pathsSvg(this.figs.vdpPaths);
+    byId('figPhugoid').innerHTML = pathsSvg(this.figs.phugoidPaths);
+    byId('figPlanning').innerHTML = this.figs.planShapes.map((t) => `<polygon points="${t.pts}" fill="${t.fill}"></polygon>`).join('') + pathsSvg(this.figs.planPaths);
+    if (siteContent.hobbiesNote) byId('hobbiesNote').textContent = siteContent.hobbiesNote;
     const v = this.renderVals();
     byId('photoGrid').innerHTML = v.photos.map((p, i) => {
       const inner = p.hasSrc

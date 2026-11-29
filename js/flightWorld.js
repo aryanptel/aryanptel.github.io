@@ -13,9 +13,25 @@ class FlightWorld {
     this.props = {};
     this.worldWidth_m = 3200;
     this.worldHeight_m = 2200;
-    this.mapScale = 0.75;
+    // Map image resolution, pixels per metre. Higher is sharper but uses more memory:
+    // 1.25 gives a 4000 × 2750 px map (about 44 MB while painting). Devices reporting under 4 GB of memory get 1.0.
+    const lowMemory = typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory < 4;
+    this.mapScale = lowMemory ? 1.0 : 1.25;
+    // Size of every airfield (pad, runway, buildings, landing zone, clear zones) relative to the original design.
+    this.airportScale = 1.5;
     // Map palette: muted sage, forest, olive, parchment, ivory, slate blue, burnt orange.
     this.ink = '#2A2A26';
+    // Map style. 'full' (default) is the detailed map; 'calm' quietens the terrain so airports and keywords stand out.
+    // Add ?style=calm to the address to see the calm map.
+    //   relief: strength of hill shading; wash: blend of land colour toward plain paper;
+    //   forestTint: green tint under forests; treeDensity / treeAlpha: how many trees, how strong;
+    //   overlay: strength of grid lines and the compass and airspace rings; contour: strength of contour lines.
+    const mapStyles = {
+      full: { relief: 0.4, wash: 0, forestTint: 1, treeDensity: 1, treeAlpha: 1, overlay: 1, contour: 1 },
+      calm: { relief: 0.42, wash: 0.24, forestTint: 0.6, treeDensity: 0.55, treeAlpha: 0.8, overlay: 0.4, contour: 0.7 }
+    };
+    const styleParam = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('style')) || 'full';
+    this.mapStyle = mapStyles[styleParam] || mapStyles.full;
     // Research keywords are lettered on open ground all over the map; their boxes (world metres) are kept here.
     this.keywordBoxes = [];
     this.sepia = 'rgba(122,98,72,';
@@ -34,7 +50,7 @@ class FlightWorld {
       { id: 'research', key: '2', name: 'Research', blurb: 'Synchronization, drone swarms, learning dynamics, and publications.', x_m: 1050, y_m: 640, runwayHeading_rad: 0.25, labelHeight_m: 70, panelBg: '#E5DCC6', panelInk: '#2A2A26' },
       { id: 'hangar', key: '3', name: 'Engineering & Projects', blurb: 'My work on aircraft flight control, and the projects I have built.', x_m: 2400, y_m: 1500, runwayHeading_rad: -0.2, labelHeight_m: 70, panelBg: '#34495A', panelInk: '#F3EEE1' },
       { id: 'nature', key: '4', name: 'Wildlife Photography', blurb: 'My photographs of animals and birds.', x_m: 1000, y_m: 1560, runwayHeading_rad: -0.4, labelHeight_m: 60, panelBg: '#3E4F3A', panelInk: '#F3EEE1' },
-      { id: 'summit', key: '5', name: 'Hobbies', blurb: 'Badminton, chess, trekking, and what else I do for fun.', x_m: 2250, y_m: 820, runwayHeading_rad: -0.5, labelHeight_m: 60, panelBg: '#5F6040', panelInk: '#F3EEE1' },
+      { id: 'summit', key: '5', name: 'Hobbies', blurb: 'Football, badminton, chess, trekking, cooking and more.', x_m: 2250, y_m: 820, runwayHeading_rad: -0.5, labelHeight_m: 60, panelBg: '#5F6040', panelInk: '#F3EEE1' },
       { id: 'signal', key: '6', name: 'Contact', blurb: 'Email, links, and my CV.', x_m: 1550, y_m: 1800, runwayHeading_rad: 0.35, labelHeight_m: 130, panelBg: '#2A2F33', panelInk: '#F3EEE1' }
     ];
     this.shortLabels = { home: 'ABOUT', research: 'RESEARCH', hangar: 'PROJECTS', nature: 'PHOTOGRAPHY', summit: 'HOBBIES', signal: 'CONTACT' };
@@ -61,7 +77,7 @@ class FlightWorld {
     this.airports.forEach((a) => { a.fieldHeight = this.smoothHeight(a.x_m, a.y_m); a.runways = this.runwayDesignators(a.runwayHeading_rad); });
 
     const home = this.airports[0];
-    this.plane = { x_m: home.x_m - 95, y_m: home.y_m, heading_rad: 0, speed_mps: 0, turnRate_radps: 0, bank_rad: 0, pitch_rad: 0, altitudeFraction: 0, mode: 'parked', airportId: 'home', trail: [], trailTimer_s: 0 };
+    this.plane = { x_m: home.x_m - 95 * this.airportScale, y_m: home.y_m, heading_rad: 0, speed_mps: 0, turnRate_radps: 0, bank_rad: 0, pitch_rad: 0, altitudeFraction: 0, mode: 'parked', airportId: 'home', trail: [], trailTimer_s: 0 };
     this.input = { left: false, right: false, joyActive: false, joyX: 0, joyY: 0, joyPointer: null, dragPointer: null };
     // One fixed flight speed; ↑ only takes off and ↓ only lands.
     this.cruiseSpeed_mps = 250;
@@ -87,7 +103,7 @@ class FlightWorld {
     this.state = {
       selectedId: null, panelId: null, panelShown: false, promptId: null, mode: 'parked',
       toast: null, noteId: null, discovered: [], visited: ['home'],
-      guideOpen: true, menuOpen: false, narrow: false, photoIndex: -1
+      guideOpen: true, menuOpen: false, narrow: false, dualWidth: false, researchTab: 'pubs', simpleBig: true, photoIndex: -1
     };
 
     this.cv = {};
@@ -115,6 +131,8 @@ class FlightWorld {
     this.onPointerMove = (e) => this.handlePointerMove(e);
     this.onPointerUp = (e) => this.handlePointerUp(e);
     this.toggleMenu = () => this.setState((st) => ({ menuOpen: !st.menuOpen }));
+    this.showPubs = () => this.setState({ researchTab: 'pubs' });
+    this.showTopics = () => this.setState({ researchTab: 'topics' });
     this.clearSelection = () => { this.setState({ selectedId: null }); this.focusStage(); };
     this.enterSelected = () => { const id = this.state.selectedId; if (id) this.openPanel(id); };
     this.flySelected = () => { const id = this.state.selectedId; if (id) this.flyTo(id); };
@@ -214,6 +232,7 @@ class FlightWorld {
     h += 0.07 * (this.fbm(x_m / 380, y_m / 380, 5) - 0.5) + mountain * 0.34 * (this.ridged(x_m / 300, y_m / 300, 4) - 0.35);
     for (let i = 0; i < this.airports.length; i++) {
       const a = this.airports[i], d = Math.hypot(x_m - a.x_m, y_m - a.y_m);
+      // Flattened ground under each airfield. Kept at its original radius so nearby lakes are unchanged.
       if (d < 320) { const w = this.smooth((320 - d) / 170); h = h * (1 - w) + a.fieldHeight * w; }
     }
     return h;
@@ -237,7 +256,7 @@ class FlightWorld {
     const total = tiers.reduce((n, t) => n + t.words.length, 0);
 
     // Places to keep clear: discs (x, y, radius) and the phugoid track.
-    const discs = this.airports.map((a) => [a.x_m, a.y_m, a.id === 'nature' ? 270 : 215])
+    const discs = this.airports.map((a) => [a.x_m, a.y_m, (a.id === 'nature' ? 270 : 215) * this.airportScale])
       .concat((this.villages || []).map((v) => [v[0], v[1], 70]))
       .concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, n.id === 'kuramoto' ? 110 : 40]))
       .concat([[1300, 330, 210], [2260, 2110, 330], [370, 2112, 290]])
@@ -413,9 +432,11 @@ class FlightWorld {
         let light = ((-gx) * L[0] + (-gy) * L[1] + L[2]) / nlen / flatLight;
         let c = this.heightColor(h);
         if (h >= 0.12) {
+          const st = this.mapStyle, tintK = 0.55 * st.forestTint;
           const fw = this.clamp((forest[j * cols + i] - 0.53) / 0.07, 0, 1) * (h < 0.58 ? 1 : this.clamp((0.7 - h) / 0.12, 0, 1));
-          if (fw > 0) c = [c[0] + (112 - c[0]) * 0.55 * fw, c[1] + (132 - c[1]) * 0.55 * fw, c[2] + (100 - c[2]) * 0.55 * fw];
-          light = this.clamp(light, 0.5, 1.25);
+          if (fw > 0) c = [c[0] + (112 - c[0]) * tintK * fw, c[1] + (132 - c[1]) * tintK * fw, c[2] + (100 - c[2]) * tintK * fw];
+          if (st.wash > 0) c = [c[0] + (236 - c[0]) * st.wash, c[1] + (231 - c[1]) * st.wash, c[2] + (217 - c[2]) * st.wash];
+          light = 1 + (this.clamp(light, 0.5, 1.25) - 1) * st.relief;
           if (light < 1) { const k = (1 - light) * 0.9; c = [c[0] * (1 - k) + 96 * k * 0.9, c[1] * (1 - k) + 110 * k * 0.9, c[2] * (1 - k) + 124 * k * 0.9]; }
           else { const k = (light - 1) * 0.8; c = [c[0] + (250 - c[0]) * k, c[1] + (244 - c[1]) * k, c[2] + (228 - c[2]) * k]; }
         }
@@ -435,7 +456,7 @@ class FlightWorld {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = ctx.createPattern(grain, 'repeat'); ctx.fillRect(0, 0, layer.width, layer.height); ctx.restore();
 
     // Graticule.
-    ctx.strokeStyle = this.slate + '0.10)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = this.slate + (0.10 * this.mapStyle.overlay).toFixed(3) + ')'; ctx.lineWidth = 1;
     for (let x = 400; x < W; x += 400) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
     for (let y = 400; y < H; y += 400) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
 
@@ -443,7 +464,7 @@ class FlightWorld {
     const levels = [], interval = 0.05;
     for (let k = 1; 0.12 + k * interval < 1.9; k++) {
       const isIndex = k % 5 === 0;
-      levels.push({ value: 0.12 + k * interval, style: this.sepia + (isIndex ? '0.55)' : '0.24)'), width: isIndex ? 1.5 : 0.8 });
+      levels.push({ value: 0.12 + k * interval, style: this.sepia + ((isIndex ? 0.55 : 0.24) * this.mapStyle.contour).toFixed(3) + ')', width: isIndex ? 1.5 : 0.8 });
     }
     levels.push({ value: 0.12, style: this.slate + '0.75)', width: 1.6 });
     [0.09, 0.05, -0.02, -0.12, -0.25].forEach((v, k) => levels.push({ value: v, style: this.slate + (0.32 - k * 0.04).toFixed(2) + ')', width: 0.8 }));
@@ -491,7 +512,7 @@ class FlightWorld {
     }
     const n = this.airportById('nature'), trees = [];
     for (let k = 0; k < 18; k++) {
-      const a = rand() * 6.2832, r = 150 + rand() * 90;
+      const a = rand() * 6.2832, r = (150 + rand() * 90) * this.airportScale;
       trees.push({ x_m: n.x_m + Math.cos(a) * r, y_m: n.y_m + Math.sin(a) * r * 0.8, height_m: 26 + rand() * 22, radius_m: 8 + rand() * 5 });
     }
     this.natureTrees = trees;
@@ -509,7 +530,7 @@ class FlightWorld {
         const img = new Image();
         img.onload = () => onReady(img);
         img.src = URL.createObjectURL(blob);
-      }, 'image/jpeg', 0.92);
+      }, 'image/jpeg', 0.95);
     };
     toImage(this.mapLayer, (img) => { this.mapLayer = img; });
     toImage(this.mapThumb, (img) => { this.mapThumb = img; });
@@ -563,7 +584,7 @@ class FlightWorld {
         if (k <= 0 || k % 5 !== 0 || Math.abs(h - (0.12 + k * interval)) > 0.006) continue;
         const x = i * step_m, y = j * step_m;
         if (placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < 380)) continue;
-        if (this.airports.some((a) => Math.hypot(a.x_m - x, a.y_m - y) < 340)) continue;
+        if (this.airports.some((a) => Math.hypot(a.x_m - x, a.y_m - y) < 340 * this.airportScale)) continue;
         if (this.keywordBoxes.some((b) => x > b.x - 40 && x < b.x + b.w + 40 && y > b.y - 20 && y < b.y + b.h + 20)) continue;
         const gx = grid[j * cols + i + 1] - grid[j * cols + i - 1], gy = grid[(j + 1) * cols + i] - grid[(j - 1) * cols + i];
         if (Math.hypot(gx, gy) < 0.012) continue;
@@ -590,7 +611,7 @@ class FlightWorld {
         const h = this.terrainHeight(c[0] + dx, c[1] + dy);
         if (h > bestH) { bestH = h; best = [c[0] + dx, c[1] + dy]; }
       }
-      if (this.airports.some((a) => Math.hypot(a.x_m - best[0], a.y_m - best[1]) < 260)) return;
+      if (this.airports.some((a) => Math.hypot(a.x_m - best[0], a.y_m - best[1]) < 260 * this.airportScale)) return;
       peaks.push([best[0], best[1], bestH]);
     });
     return peaks;
@@ -633,7 +654,7 @@ class FlightWorld {
 
   drawForestStipple(ctx) {
     const rand = this.makeRandom(42), W = this.worldWidth_m, H = this.worldHeight_m;
-    const avoid = this.airports.map((a) => [a.x_m, a.y_m, 300]).concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, 140])).concat([[1300, 330, 200], [2260, 2120, 300]]);
+    const avoid = this.airports.map((a) => [a.x_m, a.y_m, 300 * this.airportScale]).concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, 140])).concat([[1300, 330, 200], [2260, 2120, 300]]);
     for (let k = 0; k < 60000; k++) {
       const x = 40 + rand() * (W - 80), y = 40 + rand() * (H - 80);
       const f = this.forestDensity(x, y);
@@ -644,9 +665,11 @@ class FlightWorld {
       for (let q = 0; q < avoid.length; q++) { if (Math.hypot(x - avoid[q][0], y - avoid[q][1]) < avoid[q][2]) { blocked = true; break; } }
       if (blocked) continue;
       const r_m = 3.5 + rand() * 3.5;
-      ctx.fillStyle = 'rgba(46,60,42,0.28)'; ctx.beginPath(); ctx.arc(x + r_m * 0.5, y + r_m * 0.5, r_m, 0, 6.2832); ctx.fill();
-      ctx.fillStyle = 'rgba(86,108,78,0.62)'; ctx.beginPath(); ctx.arc(x, y, r_m, 0, 6.2832); ctx.fill();
-      ctx.fillStyle = 'rgba(168,182,146,0.4)'; ctx.beginPath(); ctx.arc(x - r_m * 0.3, y - r_m * 0.3, r_m * 0.4, 0, 6.2832); ctx.fill();
+      if (this.mapStyle.treeDensity < 1 && rand() > this.mapStyle.treeDensity) continue;
+      const ta = this.mapStyle.treeAlpha;
+      ctx.fillStyle = 'rgba(46,60,42,' + (0.28 * ta).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x + r_m * 0.5, y + r_m * 0.5, r_m, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(86,108,78,' + (0.62 * ta).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, r_m, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(168,182,146,' + (0.4 * ta).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x - r_m * 0.3, y - r_m * 0.3, r_m * 0.4, 0, 6.2832); ctx.fill();
     }
   }
 
@@ -713,10 +736,10 @@ class FlightWorld {
 
   // Aviation-chart elements: a compass rose around the home airfield and a controlled-airspace ring.
   drawAviationOverlay(ctx) {
-    const a = this.airportById('home'), r = 360;
-    ctx.strokeStyle = this.slate + '0.55)'; ctx.lineWidth = 1.2;
+    const a = this.airportById('home'), r = 360 * this.airportScale, ov = this.mapStyle.overlay;
+    ctx.strokeStyle = this.slate + (0.55 * ov).toFixed(3) + ')'; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(a.x_m, a.y_m, r, 0, 6.2832); ctx.stroke();
-    ctx.font = '500 14px "IBM Plex Mono", monospace'; ctx.fillStyle = this.slate + '0.85)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '500 14px "IBM Plex Mono", monospace'; ctx.fillStyle = this.slate + (0.85 * ov).toFixed(3) + ')'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let deg = 0; deg < 360; deg += 5) {
       const ang = (deg - 90) * Math.PI / 180, len = deg % 30 === 0 ? 22 : (deg % 10 === 0 ? 13 : 7);
       ctx.beginPath(); ctx.moveTo(a.x_m + Math.cos(ang) * r, a.y_m + Math.sin(ang) * r); ctx.lineTo(a.x_m + Math.cos(ang) * (r - len), a.y_m + Math.sin(ang) * (r - len)); ctx.stroke();
@@ -726,11 +749,11 @@ class FlightWorld {
       }
     }
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.setLineDash([16, 6, 3, 6]); ctx.strokeStyle = 'rgba(168,80,31,0.45)'; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(a.x_m, a.y_m, 620, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([16, 6, 3, 6]); ctx.strokeStyle = 'rgba(168,80,31,' + (0.45 * ov).toFixed(3) + ')'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(a.x_m, a.y_m, 620 * this.airportScale, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
     const sig = this.airportById('signal');
-    ctx.strokeStyle = this.slate + '0.4)'; ctx.lineWidth = 1; ctx.setLineDash([4, 6]);
-    [160, 260].forEach((rr) => { ctx.beginPath(); ctx.arc(sig.x_m, sig.y_m, rr, 0, 6.2832); ctx.stroke(); });
+    ctx.strokeStyle = this.slate + (0.4 * ov).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.setLineDash([4, 6]);
+    [160 * this.airportScale, 260 * this.airportScale].forEach((rr) => { ctx.beginPath(); ctx.arc(sig.x_m, sig.y_m, rr, 0, 6.2832); ctx.stroke(); });
     ctx.setLineDash([]);
   }
 
@@ -747,27 +770,20 @@ class FlightWorld {
     ctx.font = 'italic 300 44px Fraunces, Georgia, serif';
     ctx.fillText('A map of my work and interests', 2260, 2105);
     ctx.textAlign = 'left';
-    const sx = 120, sy = 2120;
-    for (let k = 0; k < 5; k++) { ctx.fillStyle = k % 2 ? '#F3EEE1' : this.ink; ctx.fillRect(sx + k * 100, sy, 100, 8); }
-    ctx.strokeStyle = this.ink; ctx.lineWidth = 1; ctx.strokeRect(sx, sy, 500, 8);
-    ctx.font = '13px "IBM Plex Mono", monospace'; ctx.fillStyle = this.ink;
-    ctx.fillText('0', sx - 4, sy - 8); ctx.fillText('250', sx + 236, sy - 8); ctx.fillText('500 m', sx + 488, sy - 8);
     ctx.strokeStyle = this.ink; ctx.lineWidth = 4; ctx.strokeRect(2, 2, W - 4, H - 4);
     ctx.lineWidth = 1; ctx.strokeRect(18, 18, W - 36, H - 36);
     for (let x = 18; x < W - 18; x += 100) { ctx.fillStyle = Math.floor((x - 18) / 100) % 2 ? '#F3EEE1' : this.ink; ctx.fillRect(x, 4, Math.min(100, W - 18 - x), 12); ctx.fillRect(x, H - 16, Math.min(100, W - 18 - x), 12); }
     for (let y = 18; y < H - 18; y += 100) { ctx.fillStyle = Math.floor((y - 18) / 100) % 2 ? '#F3EEE1' : this.ink; ctx.fillRect(4, y, 12, Math.min(100, H - 18 - y)); ctx.fillRect(W - 16, y, 12, Math.min(100, H - 18 - y)); }
     ctx.font = '13px "IBM Plex Mono", monospace'; ctx.fillStyle = this.slate + '0.9)';
-    for (let x = 400; x < W; x += 400) ctx.fillText((x / 1000).toFixed(1) + ' km', x + 5, 34);
-    for (let y = 400; y < H; y += 400) ctx.fillText((y / 1000).toFixed(1) + ' km', 24, y - 5);
   }
 
   // Flat parts of each airfield, painted into the ground texture.
   drawAirportGround(ctx, a) {
     const grass = a.id === 'nature';
-    ctx.save(); ctx.translate(a.x_m, a.y_m); ctx.rotate(a.runwayHeading_rad);
-    ctx.fillStyle = 'rgba(206,210,182,0.9)';
+    ctx.save(); ctx.translate(a.x_m, a.y_m); ctx.rotate(a.runwayHeading_rad); ctx.scale(this.airportScale, this.airportScale);
+    ctx.fillStyle = 'rgba(236,214,186,0.92)';
     ctx.beginPath(); ctx.roundRect(-180, -62, 360, 182, 26); ctx.fill();
-    ctx.setLineDash([10, 6]); ctx.strokeStyle = this.sepia + '0.6)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([10, 6]); ctx.strokeStyle = 'rgba(168,80,31,0.55)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
     if (!grass) {
       const asphalt = '#5E625D', taxi = '#777B74';
       ctx.fillStyle = taxi;
@@ -788,8 +804,9 @@ class FlightWorld {
       [-78, 72].forEach((x) => { ctx.fillRect(x, -7, 8, 2.4); ctx.fillRect(x, 4.6, 8, 2.4); });
       [-56, 52].forEach((x) => { ctx.fillRect(x, -6, 4, 1.4); ctx.fillRect(x, 4.6, 4, 1.4); });
       ctx.font = '600 11px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.save(); ctx.translate(-115, 0); ctx.rotate(Math.PI / 2); ctx.fillText(a.runways[0], 0, 0); ctx.restore();
-      ctx.save(); ctx.translate(115, 0); ctx.rotate(-Math.PI / 2); ctx.fillText(a.runways[1], 0, 0); ctx.restore();
+      // The airport's number (1–6) painted at both ends of the runway.
+      ctx.save(); ctx.translate(-115, 0); ctx.rotate(Math.PI / 2); ctx.fillText(a.key, 0, 0); ctx.restore();
+      ctx.save(); ctx.translate(115, 0); ctx.rotate(-Math.PI / 2); ctx.fillText(a.key, 0, 0); ctx.restore();
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     } else {
       ctx.fillStyle = '#A9B48E'; ctx.fillRect(-135, -14, 270, 28);
@@ -875,7 +892,7 @@ class FlightWorld {
     const w = this.screenToWorld(sx, sy);
     for (let i = 0; i < this.airports.length; i++) {
       const a = this.airports[i];
-      if (Math.hypot(w[0] - a.x_m, w[1] - a.y_m) < 170) return a.id;
+      if (Math.hypot(w[0] - a.x_m, w[1] - a.y_m) < 170 * this.airportScale) return a.id;
     }
     return null;
   }
@@ -990,7 +1007,7 @@ class FlightWorld {
     let best = null, bestDist_m = 1e9;
     for (let i = 0; i < this.airports.length; i++) {
       const a = this.airports[i], d_m = Math.hypot(p.x_m - a.x_m, p.y_m - a.y_m);
-      if (d_m < 320 && d_m < bestDist_m && a.id !== this.suppressLandingId) { best = a; bestDist_m = d_m; }
+      if (d_m < 320 * this.airportScale && d_m < bestDist_m && a.id !== this.suppressLandingId) { best = a; bestDist_m = d_m; }
     }
     return best;
   }
@@ -1005,7 +1022,7 @@ class FlightWorld {
     let landHeading_rad = a.runwayHeading_rad;
     if (Math.cos(p.heading_rad - landHeading_rad) < 0) landHeading_rad += Math.PI;
     const dx = Math.cos(landHeading_rad), dy = Math.sin(landHeading_rad);
-    const touchdown = [a.x_m - dx * 70, a.y_m - dy * 70], stop = [a.x_m + dx * 60, a.y_m + dy * 60];
+    const S = this.airportScale, touchdown = [a.x_m - dx * 70 * S, a.y_m - dy * 70 * S], stop = [a.x_m + dx * 60 * S, a.y_m + dy * 60 * S];
     const dist_m = Math.hypot(touchdown[0] - p.x_m, touchdown[1] - p.y_m);
     const k_m = Math.max(60, Math.min(260, dist_m * 0.6));
     this.landing = {
@@ -1060,7 +1077,7 @@ class FlightWorld {
       if (u >= 1) {
         p.mode = 'landed'; p.speed_mps = 0; p.bank_rad = 0; p.pitch_rad = 0; p.airportId = L.airport.id;
         this.suppressLandingId = L.airport.id;
-        this.showToast('LANDED · ' + L.airport.name.toUpperCase() + ' · RWY ' + (Math.cos(L.landHeading_rad - L.airport.runwayHeading_rad) > 0 ? L.airport.runways[0] : L.airport.runways[1]));
+        this.showToast('LANDED · ' + L.airport.name.toUpperCase());
         const id = L.airport.id;
         clearTimeout(this.panelTimer);
         this.panelTimer = setTimeout(() => this.openPanel(id), this.reduceMotion ? 0 : 600);
@@ -1105,7 +1122,7 @@ class FlightWorld {
         } else {
           turnInput = steerToward(a.x_m, a.y_m);
         }
-        if (Math.hypot(a.x_m - p.x_m, a.y_m - p.y_m) < 220) { this.suppressLandingId = null; this.beginLanding(a); return; }
+        if (Math.hypot(a.x_m - p.x_m, a.y_m - p.y_m) < 220 * this.airportScale) { this.suppressLandingId = null; this.beginLanding(a); return; }
       }
       const margin_m = 140;
       if (p.x_m < margin_m || p.x_m > this.worldWidth_m - margin_m || p.y_m < margin_m || p.y_m > this.worldHeight_m - margin_m) {
@@ -1122,7 +1139,7 @@ class FlightWorld {
       p.y_m += Math.sin(p.heading_rad) * p.speed_mps * dt_s;
       if (this.suppressLandingId) {
         const s = this.airportById(this.suppressLandingId);
-        if (Math.hypot(p.x_m - s.x_m, p.y_m - s.y_m) > 360) this.suppressLandingId = null;
+        if (Math.hypot(p.x_m - s.x_m, p.y_m - s.y_m) > 360 * this.airportScale) this.suppressLandingId = null;
       }
     }
     const climbRate_mps = (p.altitudeFraction - altitudeBefore) * this.cruiseAltitude_m / Math.max(dt_s, 1e-3);
@@ -1222,13 +1239,40 @@ class FlightWorld {
     this.noteTimer = setTimeout(() => this.setState({ noteId: null }), 9000);
   }
 
+  // The large "simple version" button steps aside once the visitor starts flying, or after 15 s.
+  // It shrinks and slides toward the small simple-version link (top menu on desktop, chip on phones), then hides.
+  updateSimpleBig() {
+    const el = this.simpleBigEl;
+    if (!el) return;
+    if (!this.state.simpleBig) { this.uiEls.simpleBig = null; return; }
+    el.hidden = false;
+    el.style.top = Math.round(this.topBarBottom_px + 10) + 'px';
+    this.uiEls.simpleBig = el;
+    const p = this.plane, inp = this.input;
+    const startedFlying = p.mode !== 'parked' || inp.left || inp.right || inp.joyActive || this.targetX_m !== null || !!this.autopilotId || !!this.state.panelId;
+    if (!startedFlying && this.time_s < 15) return;
+    this.setState({ simpleBig: false });
+    this.uiEls.simpleBig = null;
+    const target = this.stageEl.querySelector('.navSimpleChip, .navSimple');
+    if (this.reduceMotion || !target) { el.hidden = true; return; }
+    const a = el.getBoundingClientRect(), b = target.getBoundingClientRect();
+    const scale = Math.max(0.2, b.width / a.width);
+    el.style.pointerEvents = 'none';
+    el.style.transform = `translate(${Math.round(b.left - a.left)}px, ${Math.round(b.top - a.top)}px) scale(${scale.toFixed(3)})`;
+    el.style.opacity = '0';
+    setTimeout(() => { el.hidden = true; }, 420);
+  }
+
   syncUi() {
+    this.updateSimpleBig();
     const p = this.plane;
     const landable = p.mode === 'flying' && !this.autopilotId ? this.nearestLandable() : null;
     const promptId = landable ? landable.id : null;
     const narrow = this.viewWidth_px < 720;
-    if (promptId !== this.state.promptId || p.mode !== this.state.mode || narrow !== this.state.narrow) {
-      this.setState({ promptId: promptId, mode: p.mode, narrow: narrow });
+    // Wide enough for the Research section's two side panels (publications left, topics right) with map between them.
+    const dualWidth = this.viewWidth_px >= 1150;
+    if (promptId !== this.state.promptId || p.mode !== this.state.mode || narrow !== this.state.narrow || dualWidth !== this.state.dualWidth) {
+      this.setState({ promptId: promptId, mode: p.mode, narrow: narrow, dualWidth: dualWidth });
     }
   }
 
@@ -1343,56 +1387,61 @@ class FlightWorld {
     const stone = ['#EFE9DB', '#DED6C3', '#C4BBA5'], glass = ['#4E6070', '#6E8597', '#53687A'];
     const add = (y_m, footprint, z1, shadow, draw) => items.push({ y_m: y_m, footprint: footprint, z1: z1, shadow: shadow, draw: draw });
     this.airports.forEach((a) => {
+      // Every airfield building is scaled by S: positions, footprints and heights.
+      const S = this.airportScale;
       const h = a.runwayHeading_rad, c = Math.cos(h), s = Math.sin(h);
-      const local = (lx, ly) => [a.x_m + lx * c - ly * s, a.y_m + lx * s + ly * c];
+      const local = (lx, ly) => [a.x_m + (lx * c - ly * s) * S, a.y_m + (lx * s + ly * c) * S];
+      const rect = (x, y, w, d, hd) => this.rotatedRect(x, y, w * S, d * S, hd);
+      const prism = (ctx, fp, z0, z1, colors) => this.drawPrism(ctx, fp, z0 * S, z1 * S, colors);
+      const addS = (y_m, footprint, z1, shadow, draw) => add(y_m, footprint, z1 * S, shadow, draw);
       if (a.id !== 'nature') {
-        const t = local(0, 114), term = this.rotatedRect(t[0], t[1], 80, 26, h);
-        add(t[1], term, 12, true, (ctx) => this.drawPrism(ctx, term, 0, 12, stone));
-        const tw = local(58, 92), tower = this.rotatedRect(tw[0], tw[1], 7, 7, h), cab = this.rotatedRect(tw[0], tw[1], 14, 14, h), roof = this.rotatedRect(tw[0], tw[1], 16, 16, h);
-        add(tw[1], tower, 44, true, (ctx) => { this.drawPrism(ctx, tower, 0, 34, stone); this.drawPrism(ctx, cab, 34, 42, glass); this.drawPrism(ctx, roof, 42, 44, stone); });
+        const t = local(0, 114), term = rect(t[0], t[1], 80, 26, h);
+        addS(t[1], term, 12, true, (ctx) => prism(ctx, term, 0, 12, stone));
+        const tw = local(58, 92), tower = rect(tw[0], tw[1], 7, 7, h), cab = rect(tw[0], tw[1], 14, 14, h), roof = rect(tw[0], tw[1], 16, 16, h);
+        addS(tw[1], tower, 44, true, (ctx) => { prism(ctx, tower, 0, 34, stone); prism(ctx, cab, 34, 42, glass); prism(ctx, roof, 42, 44, stone); });
       }
       if (a.id === 'home') {
         const p = local(-120, 34);
-        add(p[1], [], 0, false, (ctx) => {
-          const b = this.project(p[0], p[1], 0), t = this.project(p[0], p[1], 26);
+        addS(p[1], [], 0, false, (ctx) => {
+          const b = this.project(p[0], p[1], 0), t = this.project(p[0], p[1], 26 * S);
           if (!b || !t) return;
           ctx.strokeStyle = this.ink; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(t.x, t.y); ctx.stroke();
-          this.polygon3(ctx, [[p[0], p[1], 26], [p[0] + 18, p[1], 24], [p[0] + 18, p[1], 21], [p[0], p[1], 20]], this.accent, null);
+          this.polygon3(ctx, [[p[0], p[1], 26 * S], [p[0] + 18 * S, p[1], 24 * S], [p[0] + 18 * S, p[1], 21 * S], [p[0], p[1], 20 * S]], this.accent, null);
         });
       } else if (a.id === 'research') {
         const d = local(-62, 112);
-        add(d[1], this.rotatedRect(d[0], d[1], 30, 30, 0), 22, true, (ctx) => {
-          this.drawPrism(ctx, this.rotatedRect(d[0], d[1], 30, 30, h), 0, 10, stone);
+        addS(d[1], rect(d[0], d[1], 30, 30, 0), 22, true, (ctx) => {
+          prism(ctx, rect(d[0], d[1], 30, 30, h), 0, 10, stone);
           for (let k = 0; k < 5; k++) {
-            const phi0 = k / 5 * Math.PI / 2, phi1 = (k + 1) / 5 * Math.PI / 2, r = 14 * Math.cos(phi1 * 0.98);
+            const phi0 = k / 5 * Math.PI / 2, phi1 = (k + 1) / 5 * Math.PI / 2, r = 14 * S * Math.cos(phi1 * 0.98);
             const ring = []; for (let q = 0; q < 10; q++) { const ang = q / 10 * 6.2832; ring.push([d[0] + r * Math.cos(ang), d[1] + r * Math.sin(ang)]); }
-            this.drawPrism(ctx, ring, 10 + 14 * Math.sin(phi0), 10 + 14 * Math.sin(phi1), ['#F6F2E8', '#E9E3D4', '#CFC7B5']);
+            prism(ctx, ring, 10 + 14 * Math.sin(phi0), 10 + 14 * Math.sin(phi1), ['#F6F2E8', '#E9E3D4', '#CFC7B5']);
           }
         });
       } else if (a.id === 'hangar') {
-        const g = local(-58, 118), base = this.rotatedRect(g[0], g[1], 72, 44, h);
-        add(g[1], base, 30, true, (ctx) => {
-          this.drawPrism(ctx, base, 0, 18, ['#5B7184', '#6E8597', '#4A5E70']);
+        const g = local(-58, 118), base = rect(g[0], g[1], 72, 44, h);
+        addS(g[1], base, 30, true, (ctx) => {
+          prism(ctx, base, 0, 18, ['#5B7184', '#6E8597', '#4A5E70']);
           for (let k = 0; k < 4; k++) {
             const f = Math.cos((k + 1) / 4 * Math.PI / 2 * 0.95), z0 = 18 + 12 * Math.sin(k / 4 * Math.PI / 2), z1 = 18 + 12 * Math.sin((k + 1) / 4 * Math.PI / 2);
-            this.drawPrism(ctx, this.rotatedRect(g[0], g[1], 72, 44 * f, h), z0, z1, ['#7D93A5', '#6E8597', '#4A5E70']);
+            prism(ctx, rect(g[0], g[1], 72, 44 * f, h), z0, z1, ['#7D93A5', '#6E8597', '#4A5E70']);
           }
         });
       } else if (a.id === 'nature') {
-        const cbn = local(0, 52), cabin = this.rotatedRect(cbn[0], cbn[1], 22, 16, h), roof = this.rotatedRect(cbn[0], cbn[1], 24, 9, h);
-        add(cbn[1], cabin, 16, true, (ctx) => { this.drawPrism(ctx, cabin, 0, 10, ['#8B7358', '#7A6248', '#5E4C38']); this.drawPrism(ctx, roof, 10, 16, ['#5E4C38', '#7A6248', '#4A3C2C']); });
+        const cbn = local(0, 52), cabin = rect(cbn[0], cbn[1], 22, 16, h), roof = rect(cbn[0], cbn[1], 24, 9, h);
+        addS(cbn[1], cabin, 16, true, (ctx) => { prism(ctx, cabin, 0, 10, ['#8B7358', '#7A6248', '#5E4C38']); prism(ctx, roof, 10, 16, ['#5E4C38', '#7A6248', '#4A3C2C']); });
       } else if (a.id === 'summit') {
-        const hu = local(-60, 112), hut = this.rotatedRect(hu[0], hu[1], 26, 18, h);
-        add(hu[1], hut, 12, true, (ctx) => this.drawPrism(ctx, hut, 0, 12, stone));
+        const hu = local(-60, 112), hut = rect(hu[0], hu[1], 26, 18, h);
+        addS(hu[1], hut, 12, true, (ctx) => prism(ctx, hut, 0, 12, stone));
       } else if (a.id === 'signal') {
-        const m = local(-70, 112), top_m = 110;
-        add(m[1], this.rotatedRect(m[0], m[1], 10, 10, 0), top_m, false, (ctx) => {
-          const legs = [[-8, -8], [8, -8], [8, 8], [-8, 8]];
+        const m = local(-70, 112), top_m = 110 * S;
+        addS(m[1], rect(m[0], m[1], 10, 10, 0), top_m, false, (ctx) => {
+          const legs = [[-8 * S, -8 * S], [8 * S, -8 * S], [8 * S, 8 * S], [-8 * S, 8 * S]];
           ctx.strokeStyle = this.ink; ctx.lineWidth = 1;
           legs.forEach((l) => { const b = this.project(m[0] + l[0], m[1] + l[1], 0), tp = this.project(m[0] + l[0] * 0.2, m[1] + l[1] * 0.2, top_m); if (b && tp) { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(tp.x, tp.y); ctx.stroke(); } });
-          for (let z = 15; z < top_m; z += 15) { const f = 1 - 0.8 * z / top_m; this.pathOnGround(ctx, legs.concat([legs[0]]).map((l) => [m[0] + l[0] * f, m[1] + l[1] * f]), z); ctx.stroke(); }
+          for (let z = 15 * S; z < top_m; z += 15 * S) { const f = 1 - 0.8 * z / top_m; this.pathOnGround(ctx, legs.concat([legs[0]]).map((l) => [m[0] + l[0] * f, m[1] + l[1] * f]), z); ctx.stroke(); }
           ctx.strokeStyle = 'rgba(42,42,38,0.35)'; ctx.lineWidth = 0.7;
-          [[60, 0], [-30, 52], [-30, -52]].forEach((g) => { const b = this.project(m[0] + g[0], m[1] + g[1], 0), tp = this.project(m[0], m[1], top_m * 0.7); if (b && tp) { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(tp.x, tp.y); ctx.stroke(); } });
+          [[60 * S, 0], [-30 * S, 52 * S], [-30 * S, -52 * S]].forEach((g) => { const b = this.project(m[0] + g[0], m[1] + g[1], 0), tp = this.project(m[0], m[1], top_m * 0.7); if (b && tp) { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(tp.x, tp.y); ctx.stroke(); } });
           const light = this.project(m[0], m[1], top_m + 3);
           if (light) { ctx.fillStyle = this.accent; ctx.beginPath(); ctx.arc(light.x, light.y, 3, 0, 6.2832); ctx.fill(); }
         });
@@ -1472,14 +1521,15 @@ class FlightWorld {
     };
     const bar = rel(this.uiEls.topBar);
     this.topBarBottom_px = bar ? bar.y + bar.h : 92;
-    this.uiObstacles = ['mini', 'card', 'prompt', 'hint', 'note', 'guide', 'panel'].map((k) => rel(this.uiEls[k])).filter((r) => r);
+    this.uiObstacles = ['mini', 'card', 'prompt', 'hint', 'note', 'guide', 'panel', 'panelLeft', 'simpleBig'].map((k) => rel(this.uiEls[k])).filter((r) => r);
   }
 
   // Camera follows the plane as a first-order lag with a fixed time constant, so it glides the same way at any frame rate.
   stepCamera(dt_s) {
     const p = this.plane, w = this.viewWidth_px, h = this.viewHeight_px, narrow = w < 720;
     let targetX_m = p.x_m, targetY_m = p.y_m - 60;
-    if (this.state.panelId && !narrow) targetX_m += 260;
+    const dual = this.state.panelId === 'research' && w >= 1150;
+    if (this.state.panelId && !narrow && !dual) targetX_m += 260;
     if (this.state.panelId && narrow) targetY_m += 420;
     const cameraTimeConstant_s = 0.45, k = 1 - Math.exp(-dt_s / cameraTimeConstant_s);
     this.camera.x_m += (targetX_m - this.camera.x_m) * k;
@@ -1498,8 +1548,8 @@ class FlightWorld {
   stepLabels(dt_s) {
     if (!this.view || !this.measureCtx) return;
     const ctx = this.measureCtx, w = this.viewWidth_px, h = this.viewHeight_px, narrow = w < 720;
-    const nameFont = narrow ? '15px Fraunces, Georgia, serif' : '17px Fraunces, Georgia, serif';
-    const codeFont = '500 10px "IBM Plex Mono", monospace', tagFont = '500 11px "IBM Plex Mono", monospace';
+    const nameFont = narrow ? '19px Fraunces, Georgia, serif' : '22px Fraunces, Georgia, serif';
+    const codeFont = '500 12px "IBM Plex Mono", monospace', tagFont = '500 13px "IBM Plex Mono", monospace';
     const edgeGap_px = 12;
     const border = { top: this.topBarBottom_px + 8, bottom: h - edgeGap_px, left: edgeGap_px, right: w - edgeGap_px };
     let obstacles = this.uiObstacles;
@@ -1522,10 +1572,10 @@ class FlightWorld {
       L.onScreen = L.onScreen ? inside(30) : inside(-30);
       L.cardAlpha += ((L.onScreen ? 1 : 0) - L.cardAlpha) * fade;
       if (L.onScreen) {
-        const code = 'AIRPORT ' + a.key + '  ·  RWY ' + a.runways[0] + '/' + a.runways[1];
+        const code = 'AIRPORT ' + a.key;
         ctx.font = nameFont; const nameW = ctx.measureText(a.name).width;
         ctx.font = codeFont; const codeW = ctx.measureText(code).width;
-        const boxW = Math.round(Math.max(nameW, codeW) + 34), boxH = 46;
+        const boxW = Math.round(Math.max(nameW, codeW) + 38), boxH = 60;
         let bx = Math.round(q.x - boxW / 2), by = Math.round(q.y - boxH - 18);
         // A card that would sit on the joystick moves the shorter way out: right of it or above it.
         // The shift is zero at the moment of first contact, so the card never jumps.
@@ -1553,11 +1603,10 @@ class FlightWorld {
         let dx, dy;
         if (q) { dx = q.x - cx; dy = q.y - cy; } else { dx = a.x_m - this.view.camX_m; dy = a.y_m - this.view.camY_m; }
         const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
-        const dist_km = (Math.round(Math.hypot(a.x_m - this.plane.x_m, a.y_m - this.plane.y_m) / 500) * 0.5).toFixed(1);
         // Phones get the short label only, so tags stay small at the screen edge.
-        const text = narrow ? a.key + '  ' + this.shortLabels[a.id] : a.key + '  ' + a.name.toUpperCase() + '  ' + dist_km + ' KM';
+        const text = narrow ? a.key + '  ' + this.shortLabels[a.id] : a.key + '  ' + a.name.toUpperCase();
         ctx.font = tagFont;
-        const boxW = Math.round(ctx.measureText(text).width + 38), boxH = 30;
+        const boxW = Math.round(ctx.measureText(text).width + 42), boxH = 34;
         // Where the ray from the screen centre meets the border (the border shrunk by half a tag, so the tag touches the edge).
         const tx = dx > 0 ? (border.right - boxW / 2 - cx) / dx : (dx < 0 ? (border.left + boxW / 2 - cx) / dx : 1e9);
         const ty = dy > 0 ? (border.bottom - boxH / 2 - cy) / dy : (dy < 0 ? (border.top + boxH / 2 - cy) / dy : 1e9);
@@ -1649,11 +1698,12 @@ class FlightWorld {
     highlightIds.forEach((id) => {
       const a = this.airportById(id), c = Math.cos(a.runwayHeading_rad), s = Math.sin(a.runwayHeading_rad);
       ctx.strokeStyle = 'rgba(168,80,31,0.85)'; ctx.lineWidth = 1.4; ctx.setLineDash([12, 6]);
-      this.pathOnGround(ctx, [[a.x_m - c * 900, a.y_m - s * 900], [a.x_m - c * 150, a.y_m - s * 150]], 0); ctx.stroke();
-      this.pathOnGround(ctx, [[a.x_m + c * 150, a.y_m + s * 150], [a.x_m + c * 900, a.y_m + s * 900]], 0); ctx.stroke();
+      const S = this.airportScale;
+      this.pathOnGround(ctx, [[a.x_m - c * 900, a.y_m - s * 900], [a.x_m - c * 150 * S, a.y_m - s * 150 * S]], 0); ctx.stroke();
+      this.pathOnGround(ctx, [[a.x_m + c * 150 * S, a.y_m + s * 150 * S], [a.x_m + c * 900, a.y_m + s * 900]], 0); ctx.stroke();
       ctx.setLineDash([]);
       for (let k = 1; k <= 3; k++) {
-        const d = 150 + k * 200, half = 14 + k * 9;
+        const d = 150 * S + k * 200, half = (14 + k * 9) * S;
         [-1, 1].forEach((sg) => {
           const cx = a.x_m + sg * c * d, cy = a.y_m + sg * s * d;
           this.pathOnGround(ctx, [[cx - s * half, cy + c * half], [cx + s * half, cy - c * half]], 0); ctx.stroke();
@@ -1752,8 +1802,8 @@ class FlightWorld {
 
   // Draws the label layout computed in stepLabels: cards anchored to airfields, and faded edge tags.
   drawLabels(ctx, narrow) {
-    const nameFont = narrow ? '15px Fraunces, Georgia, serif' : '17px Fraunces, Georgia, serif';
-    const codeFont = '500 10px "IBM Plex Mono", monospace', tagFont = '500 11px "IBM Plex Mono", monospace';
+    const nameFont = narrow ? '19px Fraunces, Georgia, serif' : '22px Fraunces, Georgia, serif';
+    const codeFont = '500 12px "IBM Plex Mono", monospace', tagFont = '500 13px "IBM Plex Mono", monospace';
     for (let i = 0; i < this.airports.length; i++) {
       const a = this.airports[i], L = this.labelLayout[a.id];
       if (!L) continue;
@@ -1770,8 +1820,8 @@ class FlightWorld {
         ctx.beginPath(); ctx.roundRect(c.x + 0.5, c.y + 0.5, c.w, c.h, 5); ctx.fill(); ctx.stroke();
         ctx.fillStyle = selected || visited ? this.accent : 'rgba(42,42,38,0.18)';
         ctx.fillRect(c.x, c.y + 6, 3, c.h - 12);
-        ctx.fillStyle = this.ink; ctx.font = nameFont; ctx.fillText(a.name, c.x + 14, c.y + 21);
-        ctx.fillStyle = visited ? this.accent : '#6A675D'; ctx.font = codeFont; ctx.fillText(c.code, c.x + 14, c.y + 36);
+        ctx.fillStyle = this.ink; ctx.font = nameFont; ctx.fillText(a.name, c.x + 15, c.y + 27);
+        ctx.fillStyle = visited ? this.accent : '#6A675D'; ctx.font = codeFont; ctx.fillText(c.code, c.x + 15, c.y + 47);
       }
       if (L.tag && L.tagAlpha > 0.02) {
         const t = L.tag;
@@ -1781,7 +1831,7 @@ class FlightWorld {
         ctx.save(); ctx.translate(t.x + 15, t.y + t.h / 2); ctx.rotate(t.angle_rad);
         ctx.fillStyle = this.accent; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -4.5); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4.5); ctx.closePath(); ctx.fill();
         ctx.restore();
-        ctx.fillStyle = this.ink; ctx.font = tagFont; ctx.fillText(t.text, t.x + 27, t.y + 19);
+        ctx.fillStyle = this.ink; ctx.font = tagFont; ctx.fillText(t.text, t.x + 29, t.y + 22);
       }
       ctx.globalAlpha = 1;
     }
@@ -1815,6 +1865,40 @@ class FlightWorld {
   }
 
   // ---------- research figures (shared with the simple site) ----------
+  // Phugoid: the slow exchange of height and speed after a disturbance, a lightly damped oscillation.
+  // Height deviation h(t) = e^(−ζωt) cos(ωt) (orange) and speed deviation v(t) = e^(−ζωt) sin(ωt) (grey), a quarter period apart.
+  buildPhugoidFigure() {
+    const dampingRatio = 0.12, omega_radps = 1, time_s = 26;
+    let heightPath = '', speedPath = '';
+    for (let k = 0; k <= 140; k++) {
+      const t_s = k / 140 * time_s, envelope = Math.exp(-dampingRatio * omega_radps * t_s);
+      const x = 10 + k / 140 * 260;
+      const yHeight = 80 - 54 * envelope * Math.cos(omega_radps * t_s), ySpeed = 80 - 54 * envelope * Math.sin(omega_radps * t_s);
+      heightPath += (k ? 'L' : 'M') + x.toFixed(1) + ' ' + yHeight.toFixed(1) + ' ';
+      speedPath += (k ? 'L' : 'M') + x.toFixed(1) + ' ' + ySpeed.toFixed(1) + ' ';
+    }
+    return [{ d: speedPath, stroke: '#2A2A26', op: 0.4 }, { d: heightPath, stroke: '#A8501F', op: 1 }];
+  }
+
+  // Path planning: a smooth path threading the gaps between obstacles to a goal.
+  // Path: y(x) = 80 − 28·sin(2π(x − 14)/100); obstacles sit on the opposite side of each crest and trough.
+  buildPlanningFigure() {
+    const obstacles = [[39, 108, 14], [89, 52, 14], [139, 108, 14], [189, 52, 14], [239, 108, 14]];
+    const goal = [268, 72];
+    let d = '';
+    for (let x = 14; x <= 264; x += 2) {
+      const y = 80 - 28 * Math.sin(2 * Math.PI * (x - 14) / 100) * Math.min(1, (264 - x) / 30);
+      d += (x === 14 ? 'M' : 'L') + x + ' ' + y.toFixed(1) + ' ';
+    }
+    const discs = obstacles.map((o) => {
+      const pts = [];
+      for (let q = 0; q < 24; q++) { const a = q / 24 * 6.2832; pts.push((o[0] + o[2] * Math.cos(a)).toFixed(1) + ',' + (o[1] + o[2] * Math.sin(a)).toFixed(1)); }
+      return { pts: pts.join(' '), fill: 'rgba(42,42,38,0.16)' };
+    });
+    const flag = { pts: [goal[0], goal[1] - 8, goal[0] + 7, goal[1], goal[0], goal[1] + 8, goal[0] - 7, goal[1]].reduce((s, v, i) => s + (i % 2 ? ',' : (i ? ' ' : '')) + v, ''), fill: '#A8501F' };
+    return { paths: [{ d: d, stroke: '#A8501F', op: 1 }], tris: discs.concat([flag]) };
+  }
+
   buildFigures() {
     const syncPaths = [];
     const phases = [-2.4, -1.2, 0.3, 1.5, 2.6];
@@ -1863,7 +1947,8 @@ class FlightWorld {
       }
       vdpPaths.push({ d: d, stroke: j ? '#2A2A26' : '#A8501F', op: j ? 0.45 : 1 });
     }
-    return { syncPaths: syncPaths, formPaths: formPaths, formTris: formTris, vdpPaths: vdpPaths };
+    const planning = this.buildPlanningFigure();
+    return { syncPaths: syncPaths, formPaths: formPaths, formTris: formTris, vdpPaths: vdpPaths, phugoidPaths: this.buildPhugoidFigure(), planPaths: planning.paths, planShapes: planning.tris };
   }
 
   contourTexture(i) {
@@ -1893,11 +1978,11 @@ class FlightWorld {
         open: () => this.openPanel(a.id)
       })),
       menuOpen: st.menuOpen, toggleMenu: this.toggleMenu,
-      hasSelection: !!sel, selName: sel ? sel.name : '', selKicker: sel ? 'AIRPORT ' + sel.key : '', selRunways: sel ? 'RWY ' + sel.runways[0] + '/' + sel.runways[1] : '', selBlurb: sel ? sel.blurb : '',
+      hasSelection: !!sel, selName: sel ? sel.name : '', selKicker: sel ? 'AIRPORT ' + sel.key : '', selBlurb: sel ? sel.blurb : '',
       cardTop: narrow ? '76px' : '96px',
       clearSelection: this.clearSelection, enterSelected: this.enterSelected, flySelected: this.flySelected,
       showLandPrompt: !!prompt && !st.panelId,
-      promptText: prompt ? (narrow ? prompt.name.toUpperCase() : 'OVER ' + prompt.name.toUpperCase() + ' · RWY ' + prompt.runways[0] + '/' + prompt.runways[1]) : '',
+      promptText: prompt ? (narrow ? prompt.name.toUpperCase() : 'OVER ' + prompt.name.toUpperCase()) : '',
       landKey: narrow ? 'TAP' : '↓',
       landNow: this.landNow,
       promptBottom: narrow ? '176px' : '28px',
@@ -1913,11 +1998,12 @@ class FlightWorld {
       miniWidth: narrow ? '132px' : '240px', miniHeight: narrow ? '91px' : '165px',
       logbook: narrow ? st.visited.length + '/6 VISITED' : 'VISITED ' + st.visited.length + ' OF 6 · FACTS ' + st.discovered.length + ' OF ' + this.fieldNotes.length,
       panelOpen: !!panel, panelName: panel ? panel.name : '', panelKicker: panel ? 'AIRPORT ' + panel.key : '',
-      panelRunways: panel ? 'RUNWAY ' + panel.runways[0] + '/' + panel.runways[1] + (panel.id === 'nature' ? ' · GRASS' : ' · ASPHALT') : '',
       panelBg: panel ? panel.panelBg : '#2F3B35', panelInk: panel ? panel.panelInk : '#F3EEE1',
       pLeft: narrow ? '0px' : 'auto', pRight: narrow ? '0px' : '16px', pTop: narrow ? '26%' : '16px', pBottom: narrow ? '0px' : '16px',
       pWidth: narrow ? 'auto' : '460px', pRadius: narrow ? '12px 12px 0 0' : '12px',
       pTransform: st.panelShown ? 'translate(0, 0)' : (narrow ? 'translate(0, 105%)' : 'translate(110%, 0)'),
+      pLeftTransform: st.panelShown ? 'translate(0, 0)' : 'translate(-110%, 0)',
+      dualPanels: !!panel && panel.id === 'research' && !narrow && st.dualWidth,
       pTransition: this.reduceMotion ? 'none' : 'transform 380ms cubic-bezier(.2,.7,.2,1)',
       closePanel: this.closePanel,
       panelHome: st.panelId === 'home', panelResearch: st.panelId === 'research', panelHangar: st.panelId === 'hangar',
@@ -1958,6 +2044,8 @@ class FlightWorld {
     this.uiEls.mini = byId('miniBox');
     this.regions = { nav: byId('navArea'), card: byId('cardArea'), prompt: byId('promptArea'), toast: byId('toastArea'), note: byId('noteArea'), guide: byId('guideArea') };
     this.panelEl = byId('panel');
+    this.panelLeftEl = byId('panelLeft');
+    this.simpleBigEl = byId('simpleBig');
     this.logbookEl = byId('logbook');
     const stage = this.stageEl, canvas = this.cv.main;
     stage.addEventListener('keydown', this.onKeyDown);
@@ -1992,7 +2080,7 @@ class FlightWorld {
     const v = this.renderVals(), st = this.state, esc = escapeHtml;
     this.stageEl.classList.toggle('isNarrow', v.narrow);
     // The minimap steps aside while the menu is open, and on phones also while a fact card is open, so they never overlap.
-    this.stageEl.classList.toggle('menuIsOpen', !!this.state.menuOpen || (v.narrow && !!this.state.noteId));
+    this.stageEl.classList.toggle('menuIsOpen', !!this.state.menuOpen || (v.narrow && (!!this.state.noteId || this.state.simpleBig)));
 
     let nav = '';
     if (v.wide) {
@@ -2000,7 +2088,7 @@ class FlightWorld {
         this.airports.map((a) => `<button type="button" class="navItem${st.panelId === a.id ? ' isActive' : ''}" data-action="openSection" data-arg="${a.id}"><span class="key">${a.key}</span> ${this.shortLabels[a.id]}</button>`).join('') +
         '<span class="navRule" aria-hidden="true"></span><a class="navSimple" href="simple/">SIMPLE VERSION ↗</a></nav>';
     } else {
-      nav = `<button type="button" class="menuButton" data-action="toggleMenu" aria-expanded="${st.menuOpen}">MENU</button>`;
+      nav = `<div class="navNarrowRow"><a class="navSimpleChip" href="simple/">SIMPLE</a><button type="button" class="menuButton" data-action="toggleMenu" aria-expanded="${st.menuOpen}">MENU</button></div>`;
       if (st.menuOpen) {
         nav += '<nav class="menuList" aria-label="All sections">' +
           this.airports.map((a) => `<button type="button" class="menuItem" data-action="openSection" data-arg="${a.id}"><span class="key">${a.key}</span>  ${esc(a.name)}</button>`).join('') +
@@ -2012,7 +2100,7 @@ class FlightWorld {
     let card = '';
     if (v.hasSelection) {
       card = `<div class="selectCard" role="dialog" aria-label="${esc(v.selName)}">
-        <div class="cardHead"><span><span class="accent">${esc(v.selKicker)}</span> · ${esc(v.selRunways)}</span><button type="button" class="iconButton" data-action="clearSelection" aria-label="Close">×</button></div>
+        <div class="cardHead"><span><span class="accent">${esc(v.selKicker)}</span></span><button type="button" class="iconButton" data-action="clearSelection" aria-label="Close">×</button></div>
         <div class="cardBody"><div class="cardTitle">${esc(v.selName)}</div><p>${esc(v.selBlurb)}</p>
         <div class="buttonRow"><button type="button" class="btnDark" data-action="enterSelected">OPEN SECTION</button><button type="button" class="btnLine" data-action="flySelected">FLY THERE</button></div></div></div>`;
     }
@@ -2040,18 +2128,34 @@ class FlightWorld {
       const body = v.wide
         ? '<div class="guideGrid">' + rows.map((r) => `<span class="guideKey">${r[0]}</span><span>${r[1]}</span>`).join('') + '</div>'
         : '<p class="guideText">Push the stick to steer. Tap the map to fly there and circle. Tap an airport to open its section.</p>';
-      guide = `<div class="guide"><div class="cardHead plain">CONTROLS</div>${body}<div class="guideFoot"><button type="button" class="btnLine small" data-action="closeGuide">GOT IT</button></div></div>`;
+      guide = `<div class="guide"><div class="cardHead plain">CONTROLS</div>${body}<p class="guideText guideSimple">Not in the mood to fly? <a href="simple/">Open the simple version →</a></p><div class="guideFoot"><button type="button" class="btnLine small" data-action="closeGuide">GOT IT</button></div></div>`;
     }
     this.uiEls.guide = this.setRegion('guide', guide);
 
     if (this.logbookEl.textContent !== v.logbook) this.logbookEl.textContent = v.logbook;
 
-    const panelEl = this.panelEl;
+    const panelEl = this.panelEl, leftEl = this.panelLeftEl;
+    if (v.dualPanels) {
+      if (leftEl.dataset.key !== 'research') { leftEl.innerHTML = this.panelLeftHtml(v); leftEl.dataset.key = 'research'; }
+      leftEl.hidden = false;
+      leftEl.setAttribute('aria-label', 'Publications');
+      leftEl.style.top = Math.round(this.topBarBottom_px + 8) + 'px';
+      leftEl.style.transform = v.pLeftTransform;
+      leftEl.style.transition = v.pTransition;
+      this.uiEls.panelLeft = leftEl;
+    } else {
+      leftEl.hidden = true; leftEl.dataset.key = ''; this.uiEls.panelLeft = null;
+    }
     if (!v.panelOpen) {
       panelEl.hidden = true; panelEl.dataset.key = ''; this.uiEls.panel = null; this.panelWasOpen = false;
     } else {
-      const key = st.panelId + '|' + st.photoIndex + '|' + v.narrow;
-      if (panelEl.dataset.key !== key) { panelEl.innerHTML = this.panelHtml(v); panelEl.dataset.key = key; }
+      const key = st.panelId + '|' + st.photoIndex + '|' + v.narrow + '|' + v.dualPanels + '|' + st.researchTab;
+      if (panelEl.dataset.key !== key) {
+        // Redrawing removes the focused element (e.g. a tab); keep keyboard focus in the panel so Space still works.
+        const hadFocus = panelEl.contains(document.activeElement) || document.activeElement === document.body;
+        panelEl.innerHTML = this.panelHtml(v); panelEl.dataset.key = key;
+        if (hadFocus && this.panelWasOpen) panelEl.focus({ preventScroll: true });
+      }
       panelEl.hidden = false;
       panelEl.setAttribute('aria-label', v.panelName);
       panelEl.style.top = v.narrow ? '' : Math.round(this.topBarBottom_px + 8) + 'px';
@@ -2069,47 +2173,79 @@ class FlightWorld {
   }
 
   // Publication list from siteContent, with my own name in bold.
-  publicationsHtml() {
+  publicationsHtml(withLabel) {
     const list = siteContent.publications || [];
     if (!list.length) return '';
     const esc = escapeHtml, me = esc(siteContent.me || '');
-    return '<div class="sectionLabel">PUBLICATIONS</div><ol class="pubList">' + list.map((p) => {
+    return (withLabel === false ? '' : '<div class="sectionLabel">PUBLICATIONS</div>') + '<div class="pubCards">' + list.map((p) => {
       const authors = me ? esc(p.authors).split(me).join(`<b>${me}</b>`) : esc(p.authors);
-      const link = p.link ? ` <a class="pubLink" href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.linkLabel || 'LINK')} ↗</a>` : '';
-      return `<li><span class="pubTitle">${esc(p.title)}</span><span class="pubAuthors">${authors}</span><span class="pubVenue">${esc(p.venue)} · ${esc(p.year)}${link}</span></li>`;
-    }).join('') + '</ol>';
+      const link = p.link ? `<a class="pubRead" href="${esc(p.link)}" target="_blank" rel="noopener">Read the paper ↗</a>` : '';
+      return `<article class="pubCard"><div class="pubJournal">${esc(p.venue)} · ${esc(p.year)}</div><h3 class="pubTitle">${esc(p.title)}</h3><div class="pubAuthors">${authors}</div>${link}</article>`;
+    }).join('') + '</div>';
+  }
+
+  // Panel header. side is 'single' (one panel), 'left' or 'right' (Research on wide screens).
+  // The left panel has no back button; the right one closes both.
+  panelHeadHtml(v, title, side, extra) {
+    const esc = escapeHtml;
+    const back = side === 'left' ? '' : `<button type="button" class="backButton" style="border-color:${v.panelInk};color:${v.panelInk}" data-action="closePanel">BACK TO THE PLANE${v.wide ? `<span class="keycap" style="border-color:${v.panelInk}">SPACE</span>` : ''}</button>`;
+    return `<div class="panelHead" style="background:${v.panelBg};color:${v.panelInk}">
+      <div class="panelTop"><span class="panelKicker">${esc(v.panelKicker)}</span>${back}</div>
+      <h2 class="panelTitle">${esc(title)}</h2>${extra || ''}
+      <svg class="panelCurve" viewBox="0 0 440 36" preserveAspectRatio="none" aria-hidden="true"><path d="M0,22 C90,4 180,36 270,18 C340,4 400,10 440,22 L440,36 L0,36 Z"></path></svg></div>`;
+  }
+
+  // Research content in two parts: publications, and topics.
+  researchPubsHtml() {
+    const esc = escapeHtml, links = siteContent.links;
+    return this.publicationsHtml(false) +
+      (links.papers ? `<a class="textLink" href="${esc(links.papers)}" target="_blank" rel="noopener">ALL PAPERS ON GOOGLE SCHOLAR ↗</a>` : '');
+  }
+
+  researchTopicsHtml() {
+    const f = this.figs;
+    return `<p>My research asks how coupled things fall into step, what keeps them stable, and how to make real aircraft fly the way the equations say.</p>
+        <article class="topic">${this.figureSvg(f.phugoidPaths, null, 'A damped phugoid: height and speed oscillations dying away')}<h3>Fixed-wing flight dynamics &amp; control</h3><p>As an industrial researcher at Raphe mPhibr, I model fixed-wing aircraft and design control laws that hold across the whole flight envelope.</p><div class="tag">INDUSTRIAL RESEARCH</div></article>
+        <article class="topic">${this.figureSvg(f.planPaths, f.planShapes, 'A path weaving between obstacles to a goal')}<h3>Path planning for UAVs</h3><p>Getting a drone to its goal through partly mapped 3D spaces, with conditions that guarantee collision-free flight.</p><div class="tag">IN PREPARATION</div></article>
+        <article class="topic">${this.figureSvg(f.syncPaths, null, 'Five out-of-phase waves converging to one')}<h3>Synchronization</h3><p>Left alone, oscillators drift. Coupled, they share a rhythm. When does that rhythm appear, and when does it last?</p><div class="tag">PHYS. REV. E · 2025</div></article>
+        <article class="topic">${this.figureSvg(f.formPaths, f.formTris, 'Seven scattered agents converging into a V formation')}<h3>Drone swarms</h3><p>Followers that simply synchronize with a leader. From equations to seven real quadcopters.</p><div class="tag">EPJ SPECIAL TOPICS · 2025</div></article>
+        <article class="topic">${this.figureSvg(f.vdpPaths, null, 'Van der Pol trajectories settling onto a limit cycle')}<h3>Learning dynamics from data</h3><p>Can a neural network learn how a drone moves? Using the drone's symmetry, it needs far less data.</p><div class="tag">IISC BANGALORE · 2025</div></article>`;
+  }
+
+  // Left panel on wide screens: Research publications.
+  panelLeftHtml(v) {
+    return this.panelHeadHtml(v, 'Publications', 'left') + `<div class="panelBody">${this.researchPubsHtml()}</div>`;
   }
 
   panelHtml(v) {
     const esc = escapeHtml, st = this.state, links = siteContent.links;
-    const head = `<div class="panelHead" style="background:${v.panelBg};color:${v.panelInk}">
-      <div class="panelTop"><span class="panelKicker">${esc(v.panelKicker)}</span>
-      <button type="button" class="backButton" style="border-color:${v.panelInk};color:${v.panelInk}" data-action="closePanel">BACK TO THE PLANE${v.wide ? `<span class="keycap" style="border-color:${v.panelInk}">SPACE</span>` : ''}</button></div>
-      <h2 class="panelTitle">${esc(v.panelName)}</h2><div class="panelMeta">${esc(v.panelRunways)}</div>
-      <svg class="panelCurve" viewBox="0 0 440 36" preserveAspectRatio="none" aria-hidden="true"><path d="M0,22 C90,4 180,36 270,18 C340,4 400,10 440,22 L440,36 L0,36 Z"></path></svg></div>`;
+    if (st.panelId === 'research') {
+      if (v.dualPanels) return this.panelHeadHtml(v, 'Research topics', 'right') + `<div class="panelBody">${this.researchTopicsHtml()}</div>`;
+      const pubs = st.researchTab !== 'topics';
+      const tabs = `<div class="panelTabs" role="tablist" style="color:${v.panelInk}">
+        <button type="button" role="tab" aria-selected="${pubs}" class="panelTab${pubs ? ' isActive' : ''}" data-action="showPubs">PUBLICATIONS</button>
+        <button type="button" role="tab" aria-selected="${!pubs}" class="panelTab${pubs ? '' : ' isActive'}" data-action="showTopics">RESEARCH TOPICS</button></div>`;
+      return this.panelHeadHtml(v, v.panelName, 'single', tabs) + `<div class="panelBody">${pubs ? this.researchPubsHtml() : this.researchTopicsHtml()}</div>`;
+    }
+    const head = this.panelHeadHtml(v, v.panelName, 'single');
     let body = '';
     if (st.panelId === 'home') {
-      body = `<p class="lead">Hi, I'm Aryan. A physicist who builds things that fly.</p>
-        <p>I study how many moving parts become one motion: oscillators, drone swarms, aircraft. By day I design flight control for fixed-wing aircraft. Off duty, I'm usually outside with a camera.</p>
-        <div class="facts"><span>EDUCATION</span><span>Physics, IISER Tirupati</span><span>NOW</span><span>Flight control, Raphe mPhibr</span><span>PUBLISHED</span><span>Phys. Rev. E · EPJ ST</span><span>FLOWN</span><span>A swarm of 7 quadcopters</span></div>
+      body = `<p class="lead">Hi, I'm Aryan, a physicist and researcher in flight dynamics and control.</p>
+        <p>I work on how complex systems move and stay stable, from coupled oscillators and drone swarms to fixed-wing aircraft. As an industrial researcher at Raphe mPhibr, I develop flight dynamics models and control for fixed-wing aircraft.</p>
+        <p>As a researcher, I bring nonlinear dynamics, stability theory and data-driven modelling to real flying systems, taking ideas from equations to flight tests. Alongside industry work, I study synchronization in coupled systems and path planning for autonomous drones.</p>
+        <p>Outside work, I'm usually outdoors photographing wildlife.</p>
+        <div class="facts"><span>EDUCATION</span><span>Physics, IISER Tirupati</span><span>NOW</span><span>Flight control, Raphe mPhibr</span></div>
         <div class="sectionLabel">OTHER SECTIONS</div><div class="nextList">` +
         this.airports.filter((a) => a.id !== 'home').map((a) => `<button type="button" class="nextItem" data-action="flyTo" data-arg="${a.id}"><span class="nextName"><span class="key">${a.key}</span>  ${esc(a.name)}</span><span class="nextGo">FLY THERE →</span></button>`).join('') + '</div>';
-    } else if (st.panelId === 'research') {
-      const f = this.figs;
-      body = `<p>My research asks how coupled things fall into step, and what keeps them there.</p>
-        <article class="topic">${this.figureSvg(f.syncPaths, null, 'Five out-of-phase waves converging to one')}<h3>Synchronization</h3><p>Left alone, oscillators drift. Coupled, they share a rhythm. When does that rhythm appear, and when does it last?</p><div class="tag">PHYS. REV. E · 2025</div></article>
-        <article class="topic">${this.figureSvg(f.formPaths, f.formTris, 'Seven scattered agents converging into a V formation')}<h3>Drone swarms</h3><p>Followers that simply synchronize with a leader. From equations to seven real quadcopters.</p><div class="tag">EPJ SPECIAL TOPICS · 2025</div></article>
-        <article class="topic">${this.figureSvg(f.vdpPaths, null, 'Van der Pol trajectories settling onto a limit cycle')}<h3>Learning dynamics from data</h3><p>Can a neural network learn how a drone moves? Using the drone's symmetry, it needs far less data.</p><div class="tag">IISC BANGALORE · 2025</div></article>` +
-        this.publicationsHtml() +
-        (links.papers ? `<a class="textLink" href="${esc(links.papers)}" target="_blank" rel="noopener">ALL PAPERS ON GOOGLE SCHOLAR ↗</a>` : '');
     } else if (st.panelId === 'hangar') {
       const projects = [
-        ['A swarm of 7 drones', 'My thesis controller, flown on real quadcopters.', 'PROJECT 1', '2024'],
-        ['TAGE: drone path planning', 'A planner that gets a drone to its goal through places it has only partly mapped, without crashing.', 'PROJECT 2', 'IN PREPARATION'],
-        ['Swarmalators', 'Agents that flock in space while the chaotic dynamics inside them synchronize.', 'PROJECT 3', '2024'],
-        ['Dalal AI', 'An open-source tool that splits a task across several AI models, with one model in charge.', 'PROJECT 4', 'OPEN SOURCE']
+        ['Fixed-wing flight simulator', 'The aircraft model and the control laws flown inside it.', 'RAPHE MPHIBR', 'INDUSTRY'],
+        ['A swarm of 7 drones', 'My thesis controller, flown on real quadcopters.', 'PROJECT 2', '2024'],
+        ['TAGE: drone path planning', 'A planner that gets a drone to its goal through places it has only partly mapped, without crashing.', 'PROJECT 3', 'IN PREPARATION'],
+        ['Swarmalators', 'Agents that flock in space while the chaotic dynamics inside them synchronize.', 'PROJECT 4', '2024'],
+        ['Dalal AI', 'An open-source tool that splits a task across several AI models, with one model in charge.', 'PROJECT 5', 'OPEN SOURCE']
       ];
-      body = '<p>At Raphe mPhibr I model fixed-wing aircraft, design their control laws, and test them across the whole flight envelope.</p><div class="sheets">' +
+      body = '<div class="sheets">' +
         projects.map((p) => `<article class="sheet"><div class="sheetBody"><h3>${p[0]}</h3><p>${p[1]}</p></div><div class="sheetFoot"><span>${p[2]}</span><span>${p[3]}</span></div></article>`).join('') + '</div>';
     } else if (st.panelId === 'nature') {
       let big = '';
@@ -2126,8 +2262,8 @@ class FlightWorld {
         }).join('') + '</div>';
     } else if (st.panelId === 'summit') {
       body = `<p>What I do when I'm not working.</p>
-        <svg class="wave" viewBox="0 0 440 150" role="img" aria-label="Hobbies: badminton, chess, foosball, trekking, bike rides, Sanskrit"><path id="summitWave" d="M0,110 C80,30 160,30 230,80 S360,140 440,60" fill="none" stroke="#2A2A26" stroke-width="1" opacity="0.25"></path><text><textPath href="#summitWave" startOffset="2%">badminton · chess · foosball · trekking · bike rides · Sanskrit</textPath></text></svg>` +
-        `<p class="muted">${esc(siteContent.hobbiesNote || '[A few lines about you outside work, written together.]')}</p>`;
+        <svg class="wave" viewBox="0 0 440 150" role="img" aria-label="Hobbies: ${esc((siteContent.hobbies || []).join(', '))}"><path id="summitWave" d="M0,110 C80,30 160,30 230,80 S360,140 440,60" fill="none" stroke="#2A2A26" stroke-width="1" opacity="0.25"></path><text><textPath href="#summitWave" startOffset="2%">${esc((siteContent.hobbies || []).join(' · '))}</textPath></text></svg>` +
+        `<p>${esc(siteContent.hobbiesNote || '')}</p>`;
     } else if (st.panelId === 'signal') {
       const rows = [['GITHUB', links.github, '↗'], ['LINKEDIN', links.linkedin, '↗'], ['ORCID', links.orcid, '↗'], ['CV (PDF)', links.cvPdf, '↓']].filter((r) => r[1]);
       body = `<p class="lead">Get in touch.</p><a class="email" href="mailto:${esc(siteContent.email)}">${esc(siteContent.email)}</a><div class="linkList">` +

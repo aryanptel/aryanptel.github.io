@@ -60,7 +60,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .navItem { min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; font: 11px var(--mono); letter-spacing: 0.06em; cursor: pointer; }
 .navItem:hover, .navItem.isActive { background: rgba(168, 80, 31, 0.12); }
 .navRule { width: 1px; height: 22px; margin: 0 4px; background: rgba(42, 42, 38, 0.2); }
-.navSimple { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; color: var(--accent); font: 11px var(--mono); letter-spacing: 0.06em; text-decoration: none; }
+.navSimple { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font: 11px var(--mono); letter-spacing: 0.06em; text-decoration: none; }
+.navNarrowRow { display: flex; align-items: center; gap: 8px; }
+.navSimpleChip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 8px; background: rgba(246, 242, 232, 0.97); color: var(--accent); font: 12px var(--mono); letter-spacing: 0.08em; text-decoration: none; }
+/* Large "simple version" button shown on arrival, until the visitor starts flying (or 15 s pass). */
+.simpleBig { position: absolute; left: 18px; top: 96px; display: flex; flex-direction: column; gap: 4px; min-width: 276px; padding: 12px 18px; border: 1.5px solid var(--accent); border-radius: 8px; background: rgba(246, 242, 232, 0.97); color: var(--ink); text-decoration: none; transform-origin: top left; transition: transform 400ms cubic-bezier(.2,.7,.2,1), opacity 400ms ease; z-index: 4; }
+.simpleBig:hover { background: #FBF6EC; }
+.simpleBigAsk { font: 400 18px/1.2 var(--serif); }
+.simpleBigGo { font: 600 12px var(--mono); letter-spacing: 0.08em; color: var(--accent); }
+.isNarrow .simpleBig { left: 12px; right: 12px; min-width: 0; }
 .navSimple:hover { background: rgba(168, 80, 31, 0.08); }
 .menuButton { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--hairline); background: rgba(246, 242, 232, 0.97); font: 12px var(--mono); letter-spacing: 0.08em; cursor: pointer; }
 .menuList { display: flex; flex-direction: column; min-width: 240px; padding: 4px; border-radius: 8px; background: rgba(246, 242, 232, 0.98); border: 1px solid var(--hairline); }
@@ -89,6 +97,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .guideGrid { display: grid; grid-template-columns: 104px minmax(0, 1fr); row-gap: 8px; padding: 12px 16px 4px; font: 12px/1.4 var(--mono); color: var(--inkSoft); }
 .guideKey { color: var(--ink); }
 .guideText { margin: 0; padding: 12px 16px 4px; font-size: 16px; line-height: 1.5; color: var(--inkSoft); }
+.guideSimple { font-size: 15px; }
+.guideSimple a { color: var(--accent); }
 .guideFoot { padding: 10px 16px 14px; }
 
 /* Minimap */
@@ -100,7 +110,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 /* Section panel */
 .panel { position: absolute; top: 16px; right: 16px; bottom: 16px; width: 460px; border-radius: 12px; background: var(--ivory); border: 1px solid rgba(42, 42, 38, 0.2); overflow-y: auto; outline: none; display: flex; flex-direction: column; }
 .panelHead { position: relative; flex-shrink: 0; padding: 18px 22px 6px; }
-.panelTop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.panelLeft { left: 16px; right: auto; }
+.panelTabs { display: flex; gap: 6px; margin-top: 14px; }
+.panelTab { min-height: 36px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: 11px var(--mono); letter-spacing: 0.08em; opacity: 0.65; cursor: pointer; }
+.panelTab.isActive { opacity: 1; background: rgba(255, 255, 255, 0.35); }
+@media (min-width: 1150px) { .panel { width: min(440px, 33vw); } }
+.panelTop { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
 .panelKicker { font: 11px var(--mono); letter-spacing: 0.1em; }
 .backButton { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border: 1px solid; border-radius: 6px; background: transparent; font: 11px var(--mono); letter-spacing: 0.08em; cursor: pointer; }
 .panelTitle { margin: 16px 0 0; font: 300 38px/1.05 var(--serif); }
@@ -124,6 +139,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .topic p { font-size: 17px; line-height: 1.55; margin-bottom: 8px; }
 .figure { display: block; width: 100%; max-width: 320px; height: auto; }
 .tag { font: 11px var(--mono); letter-spacing: 0.06em; color: var(--accent); }
+.pubCards { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.pubCard { padding: 14px 16px 12px; border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0; background: rgba(168, 80, 31, 0.07); }
+.pubJournal { font: 600 12px var(--mono); letter-spacing: 0.04em; color: var(--accent); }
+.pubCard .pubTitle { margin: 6px 0 4px; }
+.pubRead { display: inline-flex; align-items: center; min-height: 36px; margin-top: 4px; font: 12px var(--mono); letter-spacing: 0.04em; color: var(--accent); }
 .pubList { list-style: none; margin: 10px 0 0; padding: 0; }
 .pubList li { display: flex; flex-direction: column; gap: 4px; padding: 14px 0; border-top: 1px solid rgba(42, 42, 38, 0.18); }
 .pubTitle { font: 400 19px/1.3 var(--serif); }
@@ -149,7 +169,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .species { font: italic 20px var(--serif); }
 .place { font: 11px var(--mono); color: var(--inkMuted); }
 .wave { display: block; width: 100%; height: auto; margin-top: 8px; }
-.wave text { font: italic 20px var(--serif); fill: var(--ink); }
+.wave text { font: italic 16px var(--serif); fill: var(--ink); }
 .email { display: inline-block; margin: 2px 0 18px; font: 24px var(--serif); color: var(--accent); }
 .linkList { display: flex; flex-direction: column; font: 12px var(--mono); letter-spacing: 0.06em; }
 .linkList a { display: flex; justify-content: space-between; align-items: center; min-height: 48px; border-top: 1px solid rgba(42, 42, 38, 0.14); text-decoration: none; }

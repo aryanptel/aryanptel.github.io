@@ -64,13 +64,14 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 <div style="max-width: 1200px; margin: 0 auto; padding: 48px 32px 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 56px; align-items: flex-end">
 <div style="flex: 3 1 480px; min-width: 0">
 <p style="margin: 0 0 16px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">00 — About</p>
-<p style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 300; font-size: 34px; line-height: 1.32">Physicist by training, flight-control engineer by day. One question keeps pulling me back: <span style="font-style: italic">how do many moving parts become one motion?</span></p>
+<p style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 300; font-size: 34px; line-height: 1.32">Hi, I'm Aryan, a physicist and researcher in <span style="font-style: italic">flight dynamics and control.</span></p>
+<p style="margin: 20px 0 0; font-size: 19px; line-height: 1.6; color: #3A3732">I work on how complex systems move and stay stable, from coupled oscillators and drone swarms to fixed-wing aircraft. As an industrial researcher at Raphe mPhibr, I develop flight dynamics models and control for fixed-wing aircraft.</p>
+<p style="margin: 14px 0 0; font-size: 19px; line-height: 1.6; color: #3A3732">As a researcher, I bring nonlinear dynamics, stability theory and data-driven modelling to real flying systems, taking ideas from equations to flight tests. Alongside industry work, I study synchronization in coupled systems and path planning for autonomous drones.</p>
+<p style="margin: 14px 0 0; font-size: 19px; line-height: 1.6; color: #3A3732">Outside work, I'm usually outdoors photographing wildlife.</p>
 </div>
 <div style="flex: 2 1 280px; min-width: 0; font-family: 'IBM Plex Mono', monospace; font-size: 13px; line-height: 1.9; color: #3A3732">
 <div>IISER Tirupati · physics</div>
 <div>Raphe mPhibr · flight control</div>
-<div>Phys. Rev. E · EPJ ST</div>
-<div>7 quadcopters, flown as one</div>
 </div>
 </div>
 </section>
@@ -80,7 +81,32 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 <div style="max-width: 1200px; margin: 0 auto; padding: 8px 32px 96px; box-sizing: border-box">
 <p style="margin: 0 0 12px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">01 — Research</p>
 <h2 style="margin: 0 0 56px; font-family: 'Fraunces', Georgia, serif; font-weight: 300; font-size: 52px; line-height: 1.1">When does many <span style="font-style: italic">become one?</span></h2>
+<div id="publications" hidden style="margin: 0 0 64px; max-width: 900px">
+<p style="margin: 0 0 8px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">Publications</p>
+<div id="publicationList" style="display: flex; flex-direction: column; gap: 14px"></div>
+<a id="scholarLink" hidden target="_blank" rel="noopener" style="display: inline-flex; align-items: center; min-height: 44px; margin-top: 16px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">All papers on Google Scholar ↗</a>
+</div>
+<p style="margin: 0 0 24px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">Research topics</p>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 56px">
+
+<article style="min-width: 0">
+<svg viewBox="0 0 280 160" role="img" aria-label="A damped phugoid: height and speed oscillations dying away" style="display: block; width: 100%; max-width: 340px; height: auto">
+<g id="figPhugoid"></g>
+</svg>
+<h3 style="margin: 20px 0 10px; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 26px">Fixed-wing flight dynamics &amp; control</h3>
+<p style="margin: 0; font-size: 18px; line-height: 1.6; color: #3A3732">As an industrial researcher at Raphe mPhibr, I model fixed-wing aircraft and design control laws that hold across the whole flight envelope.</p>
+<p style="margin: 14px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #B5401F">Industrial research</p>
+</article>
+
+<article style="min-width: 0">
+<svg viewBox="0 0 280 160" role="img" aria-label="A path weaving between obstacles to a goal" style="display: block; width: 100%; max-width: 340px; height: auto">
+<g id="figPlanning"></g>
+</svg>
+<h3 style="margin: 20px 0 10px; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 26px">Path planning for UAVs</h3>
+<p style="margin: 0; font-size: 18px; line-height: 1.6; color: #3A3732">Getting a drone to its goal through partly mapped 3D spaces, with conditions that guarantee collision-free flight.</p>
+<p style="margin: 14px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #B5401F">In preparation</p>
+</article>
+
 
 <article style="min-width: 0">
 <svg viewBox="0 0 280 160" role="img" aria-label="Five out-of-phase waves converging to one" style="display: block; width: 100%; max-width: 340px; height: auto">
@@ -110,11 +136,7 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 </article>
 
 </div>
-<div id="publications" hidden style="margin-top: 72px; max-width: 860px">
-<p style="margin: 0 0 8px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">Publications</p>
-<ol id="publicationList" style="list-style: none; margin: 0; padding: 0"></ol>
-<a id="scholarLink" hidden target="_blank" rel="noopener" style="display: inline-flex; align-items: center; min-height: 44px; margin-top: 16px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">All papers on Google Scholar ↗</a>
-</div>
+
 </div>
 </section>
 
@@ -126,7 +148,7 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 <canvas id="flightCanvas" role="img" aria-label="A small fixed-wing aircraft flying along a curved path with a fading trail" style="display: block; width: 100%; height: 240px; margin: 16px 0"></canvas>
 <div style="max-width: 1200px; margin: 0 auto; padding: 0 32px 96px; box-sizing: border-box">
 <div style="display: flex; flex-wrap: wrap; gap: 24px 56px; align-items: baseline">
-<p style="flex: 3 1 440px; min-width: 0; margin: 0; font-size: 21px; line-height: 1.55; color: #3A3732">At Raphe mPhibr I model fixed-wing aircraft, design their control laws, and test them until they hold across the whole flight envelope.</p>
+<p style="flex: 3 1 440px; min-width: 0; margin: 0; font-size: 21px; line-height: 1.55; color: #3A3732">At Raphe mPhibr, I develop a fixed-wing flight simulator: the aircraft model and the control laws flown inside it.</p>
 </div>
 <div style="position: relative; margin-top: 72px">
 <svg viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; top: 0; left: 0; width: 100%; height: 60px"><path d="M0,44 C200,4 400,58 600,30 S1000,2 1200,28" style="fill: none; stroke: #B5401F; stroke-width: 1.2; vector-effect: non-scaling-stroke"></path></svg>
@@ -154,10 +176,18 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 
 <article style="border: 1px solid rgba(205,225,250,0.45); display: flex; flex-direction: column">
 <div style="padding: 24px; flex-grow: 1">
+<h3 style="margin: 0 0 10px; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 24px">Fixed-wing flight simulator</h3>
+<p style="margin: 0; font-size: 17px; line-height: 1.55; color: #CFE0F4">The aircraft model and the control laws flown inside it.</p>
+</div>
+<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>RAPHE MPHIBR</span><span>industry</span></div>
+</article>
+
+<article style="border: 1px solid rgba(205,225,250,0.45); display: flex; flex-direction: column">
+<div style="padding: 24px; flex-grow: 1">
 <h3 style="margin: 0 0 10px; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 24px">Seven drones, one swarm</h3>
 <p style="margin: 0; font-size: 17px; line-height: 1.55; color: #CFE0F4">The thesis controller, taken off the page and flown for real.</p>
 </div>
-<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>SHEET 01</span><span>2024</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>SHEET 02</span><span>2024</span></div>
 </article>
 
 <article style="border: 1px solid rgba(205,225,250,0.45); display: flex; flex-direction: column">
@@ -165,7 +195,7 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 <h3 style="margin: 0 0 10px; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 24px">TAGE</h3>
 <p style="margin: 0; font-size: 17px; line-height: 1.55; color: #CFE0F4">A drone path planner that knows when it is safe to be bold.</p>
 </div>
-<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>SHEET 02</span><span>in preparation</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>SHEET 03</span><span>in preparation</span></div>
 </article>
 
 <article style="border: 1px solid rgba(205,225,250,0.45); display: flex; flex-direction: column">
@@ -173,7 +203,7 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 <h3 style="margin: 0 0 10px; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 24px">Chaotic swarmalators</h3>
 <p style="margin: 0; font-size: 17px; line-height: 1.55; color: #CFE0F4">Agents that flock in space while the chaos inside them falls into step.</p>
 </div>
-<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>SHEET 03</span><span>2024</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>SHEET 04</span><span>2024</span></div>
 </article>
 
 <article style="border: 1px solid rgba(205,225,250,0.45); display: flex; flex-direction: column">
@@ -181,7 +211,7 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 <h3 style="margin: 0 0 10px; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 24px">Dalal AI</h3>
 <p style="margin: 0; font-size: 17px; line-height: 1.55; color: #CFE0F4">A swarm of language models, with a moderator keeping them in line.</p>
 </div>
-<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>SHEET 04</span><span>open source</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid rgba(205,225,250,0.45); font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #CFE0F4"><span>SHEET 05</span><span>open source</span></div>
 </article>
 
 </div>
@@ -199,10 +229,11 @@ a:hover{text-decoration:underline;text-underline-offset:4px}
 <div id="photoGrid" class="photoGrid" style="max-width: 1280px; margin: 0 auto; padding: 0 32px 40px; box-sizing: border-box; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: start">
 
 </div>
-<svg viewBox="0 0 1440 200" role="img" aria-label="Other interests along a flowing curve: badminton, chess, foosball, trekking, bike rides, Sanskrit" style="display: block; width: 100%; height: auto">
+<svg viewBox="0 0 1440 200" role="img" aria-label="Other interests along a flowing curve: football, badminton, chess, foosball, trekking, bike rides, cooking" style="display: block; width: 100%; height: auto">
 <path id="beyondWave" d="M0,130 C180,40 360,40 540,110 S900,190 1080,110 S1320,40 1440,80" style="fill: none; stroke: #E8E4D8; stroke-width: 1; opacity: 0.2"></path>
-<text style="font-family: 'Fraunces', Georgia, serif; font-size: 30px; font-style: italic; fill: #C9CFC0"><textPath href="#beyondWave" startOffset="4%">and also · badminton · chess · foosball · trekking · bike rides · Sanskrit</textPath></text>
+<text style="font-family: 'Fraunces', Georgia, serif; font-size: 30px; font-style: italic; fill: #C9CFC0"><textPath href="#beyondWave" startOffset="3%">and also · football · badminton · chess · foosball · trekking · bike rides · cooking</textPath></text>
 </svg>
+<p id="hobbiesNote" style="max-width: 760px; margin: 8px auto 0; padding: 0 32px 48px; box-sizing: border-box; font-size: 19px; line-height: 1.6; color: #C9CFC0"></p>
 </section>
 <svg viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true" style="display: block; width: 100%; height: 120px; background: #111A16; margin-top: -1px"><path d="M0,60 C240,0 520,120 820,50 C1080,0 1260,40 1440,70 L1440,120 L0,120 Z" style="fill: #F4EFE6"></path></svg>
 
