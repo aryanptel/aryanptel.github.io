@@ -16,6 +16,9 @@ class FlightWorld {
     this.mapScale = 0.75;
     // Map palette: muted sage, forest, olive, parchment, ivory, slate blue, burnt orange.
     this.ink = '#2A2A26';
+    // Clearing in the middle of the map, west of the About Me airport, where research keywords are lettered on the ground (world metres).
+    // Words flow around the river, roads, villages, airfields and fact symbols inside it.
+    this.keywordField = { x0_m: 1000, y0_m: 860, x1_m: 2320, y1_m: 1820, edge_m: 60 };
     this.sepia = 'rgba(122,98,72,';
     this.slate = 'rgba(84,104,120,';
     this.accent = '#A8501F';
@@ -217,6 +220,112 @@ class FlightWorld {
     return h;
   }
 
+  // 1 inside the keyword clearing, 0 outside, with a soft edge edge_m wide.
+  keywordFieldWeight(x_m, y_m) {
+    const F = this.keywordField;
+    const inside_m = Math.min(x_m - F.x0_m, F.x1_m - x_m, y_m - F.y0_m, F.y1_m - y_m);
+    return this.clamp(inside_m / F.edge_m + 1, 0, 1);
+  }
+
+  // Research keywords lettered flat on the ground, like region names on a survey map.
+  // Layout: largest words first; each word walks out along a spiral centred on the About Me airfield
+  // and takes the first spot where its box lies inside the clearing, touches no placed word,
+  // and keeps clear of water, airfields, villages, fact symbols and the phugoid track.
+  // Like region names on a real map, words may run across roads and rivers.
+  // If not every word fits, all sizes shrink by 8 % and the layout is redone.
+  // About a third of the smaller words run vertically. Fixed random seed, so the layout never changes.
+  drawResearchKeywords(ctx) {
+    const kw = siteContent.researchKeywords;
+    if (!kw) return;
+    const F = this.keywordField;
+    const x0_m = F.x0_m + 10, y0_m = F.y0_m + 10, x1_m = F.x1_m - 10, y1_m = F.y1_m - 10;
+    const tiers = [
+      { words: kw.large || [], size_m: 70, weight: 400, colors: ['rgba(104,40,28,0.86)', 'rgba(72,68,62,0.82)'], verticalChance: 0.15 },
+      { words: kw.medium || [], size_m: 42, weight: 400, colors: ['rgba(104,40,28,0.84)', 'rgba(72,68,62,0.82)', 'rgba(128,82,70,0.82)'], verticalChance: 0.3 },
+      { words: kw.small || [], size_m: 28, weight: 500, colors: ['rgba(72,68,62,0.82)', 'rgba(128,82,70,0.82)', 'rgba(90,96,102,0.8)', 'rgba(104,40,28,0.8)'], verticalChance: 0.35 }
+    ];
+    const total = tiers.reduce((n, t) => n + t.words.length, 0);
+
+    // Obstacles: polylines with a clearance, and discs.
+    const lines = [];
+    // The phugoid track (a discovery): its centre line, 60 m to the side of the start–end chord, with room for its ±70 m swing.
+    lines.push({ pts: [[1778, 1306], [2238, 1486]], clear_m: 80 });
+    const discs = this.airports.map((a) => [a.x_m, a.y_m, 215])
+      .concat((this.villages || []).map((v) => [v[0], v[1], 55]))
+      .concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, 30]));
+    // Blocked-ground grid over the clearing, 4 m cells: a cell is blocked if it lies within the clearance
+    // of a river or road, or inside a disc. A summed-area table then counts blocked cells in any box in constant time.
+    const cell_m = 4, nx = Math.ceil((x1_m - x0_m) / cell_m), ny = Math.ceil((y1_m - y0_m) / cell_m);
+    const sat = new Float32Array((nx + 1) * (ny + 1));
+    const distToSegment = (px, py, ax, ay, bx, by) => {
+      const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+      const t = len2 ? this.clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1) : 0;
+      return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+    };
+    const nearLines = lines.map((L) => ({ clear_m: L.clear_m, pts: L.pts.filter((q) => q[0] > x0_m - 80 && q[0] < x1_m + 80 && q[1] > y0_m - 80 && q[1] < y1_m + 80) }))
+      .filter((L) => L.pts.length > 1);
+    for (let j = 0; j < ny; j++) {
+      let rowSum = 0;
+      for (let i = 0; i < nx; i++) {
+        const px = x0_m + (i + 0.5) * cell_m, py = y0_m + (j + 0.5) * cell_m;
+        let blocked = discs.some((d) => Math.hypot(px - d[0], py - d[1]) < d[2]) || this.terrainHeight(px, py) < 0.13;
+        for (let a = 0; !blocked && a < nearLines.length; a++) {
+          const L = nearLines[a];
+          for (let k = 1; k < L.pts.length; k++) if (distToSegment(px, py, L.pts[k - 1][0], L.pts[k - 1][1], L.pts[k][0], L.pts[k][1]) < L.clear_m) { blocked = true; break; }
+        }
+        rowSum += blocked ? 1 : 0;
+        sat[(j + 1) * (nx + 1) + i + 1] = sat[j * (nx + 1) + i + 1] + rowSum;
+      }
+    }
+    const blockedIn = (b) => {
+      const i0 = this.clamp(Math.floor((b.x - x0_m) / cell_m), 0, nx), i1 = this.clamp(Math.ceil((b.x + b.w - x0_m) / cell_m), 0, nx);
+      const j0 = this.clamp(Math.floor((b.y - y0_m) / cell_m), 0, ny), j1 = this.clamp(Math.ceil((b.y + b.h - y0_m) / cell_m), 0, ny);
+      return sat[j1 * (nx + 1) + i1] - sat[j0 * (nx + 1) + i1] - sat[j1 * (nx + 1) + i0] + sat[j0 * (nx + 1) + i0];
+    };
+    const clearOfObstacles = (b) => blockedIn(b) === 0;
+
+    // Spiral centre: the About Me airfield, where every visitor starts.
+    const home = this.airportById('home'), cx_m = home.x_m, cy_m = home.y_m + 30;
+
+    const layout = (scale) => {
+      const rand = this.makeRandom(11), placed = [], gap_m = 10 * scale;
+      const fits = (b) => b.x >= x0_m && b.y >= y0_m && b.x + b.w <= x1_m && b.y + b.h <= y1_m &&
+        !placed.some((p) => b.x < p.x + p.w + gap_m && p.x < b.x + b.w + gap_m && b.y < p.y + p.h + gap_m && p.y < b.y + b.h + gap_m) &&
+        clearOfObstacles(b);
+      tiers.forEach((tier) => {
+        tier.words.forEach((word, k) => {
+          const size_m = tier.size_m * scale;
+          ctx.font = `${tier.weight} ${size_m}px Fraunces, Georgia, serif`;
+          const width_m = ctx.measureText(word).width, height_m = size_m * 0.82;
+          const vertical = rand() < tier.verticalChance;
+          const w = vertical ? height_m : width_m, h = vertical ? width_m : height_m;
+          // Walk out along an Archimedean spiral (r = b·θ) from the About Me airfield, in steps of about 6 m of arc;
+          // take the first spot that fits. Each word starts the spiral at its own angle so the ring fills evenly.
+          const phase_rad = rand() * 6.2832, b_m = 6;
+          for (let theta = 0, r_m = 0; r_m < 1100; theta += 6 / Math.max(r_m, 30)) {
+            r_m = b_m * theta / 6.2832 * 6;
+            const box = { x: cx_m + r_m * Math.cos(theta + phase_rad) - w / 2, y: cy_m + r_m * Math.sin(theta + phase_rad) - h / 2, w: w, h: h };
+            if (!fits(box)) continue;
+            placed.push({ x: box.x, y: box.y, w: w, h: h, word: word, vertical: vertical, font: ctx.font, color: tier.colors[k % tier.colors.length] });
+            break;
+          }
+        });
+      });
+      return placed;
+    };
+    let scale = 1, placed = layout(scale);
+    while (placed.length < total && scale > 0.5) { scale *= 0.92; placed = layout(scale); }
+
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    placed.forEach((p) => {
+      ctx.save(); ctx.translate(p.x + p.w / 2, p.y + p.h / 2); if (p.vertical) ctx.rotate(-Math.PI / 2);
+      ctx.font = p.font; ctx.fillStyle = p.color; ctx.fillText(p.word, 0, 1);
+      ctx.restore();
+    });
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    this.keywordsPlaced = placed.length; this.keywordScale = scale;
+  }
+
   forestDensity(x_m, y_m) { return this.fbm(x_m / 330 + 40, y_m / 330 + 40, 4); }
 
   heightColor(h) {
@@ -315,7 +424,7 @@ class FlightWorld {
         let light = ((-gx) * L[0] + (-gy) * L[1] + L[2]) / nlen / flatLight;
         let c = this.heightColor(h);
         if (h >= 0.12) {
-          const fw = this.clamp((forest[j * cols + i] - 0.53) / 0.07, 0, 1) * (h < 0.58 ? 1 : this.clamp((0.7 - h) / 0.12, 0, 1));
+          const fw = this.clamp((forest[j * cols + i] - 0.53) / 0.07, 0, 1) * (h < 0.58 ? 1 : this.clamp((0.7 - h) / 0.12, 0, 1)) * (1 - this.keywordFieldWeight(i * step_m, j * step_m));
           if (fw > 0) c = [c[0] + (112 - c[0]) * 0.55 * fw, c[1] + (132 - c[1]) * 0.55 * fw, c[2] + (100 - c[2]) * 0.55 * fw];
           light = this.clamp(light, 0.5, 1.25);
           if (light < 1) { const k = (1 - light) * 0.9; c = [c[0] * (1 - k) + 96 * k * 0.9, c[1] * (1 - k) + 110 * k * 0.9, c[2] * (1 - k) + 124 * k * 0.9]; }
@@ -354,6 +463,7 @@ class FlightWorld {
     this.drawRivers(ctx);
     this.drawForestStipple(ctx);
     this.drawRoadsAndVillages(ctx);
+    this.drawResearchKeywords(ctx);
     this.drawPhugoidTrack(ctx);
     this.drawLorenzField(ctx, 1300, 330);
     this.drawAviationOverlay(ctx);
@@ -470,6 +580,7 @@ class FlightWorld {
         const x = i * step_m, y = j * step_m;
         if (placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < 380)) continue;
         if (this.airports.some((a) => Math.hypot(a.x_m - x, a.y_m - y) < 340)) continue;
+        if (this.keywordFieldWeight(x, y) > 0) continue;
         const gx = grid[j * cols + i + 1] - grid[j * cols + i - 1], gy = grid[(j + 1) * cols + i] - grid[(j - 1) * cols + i];
         if (Math.hypot(gx, gy) < 0.012) continue;
         let ang = Math.atan2(gy, gx) + Math.PI / 2;
@@ -513,6 +624,7 @@ class FlightWorld {
       { pts: [[1560, 1650], [1720, 1700], [1820, 1760]], w0: 2.5, w1: 6 }
     ];
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    this.riverLines = rivers.map((r) => this.sampleSpline(r.pts, 16));
     rivers.forEach((r) => {
       const p = this.sampleSpline(r.pts, 16);
       for (let pass = 0; pass < 2; pass++) {
@@ -538,7 +650,7 @@ class FlightWorld {
       if (h < 0.13 || h > 0.66) continue;
       let blocked = false;
       for (let q = 0; q < avoid.length; q++) { if (Math.hypot(x - avoid[q][0], y - avoid[q][1]) < avoid[q][2]) { blocked = true; break; } }
-      if (blocked) continue;
+      if (blocked || this.keywordFieldWeight(x, y) > rand()) continue;
       const r_m = 3.5 + rand() * 3.5;
       ctx.fillStyle = 'rgba(46,60,42,0.28)'; ctx.beginPath(); ctx.arc(x + r_m * 0.5, y + r_m * 0.5, r_m, 0, 6.2832); ctx.fill();
       ctx.fillStyle = 'rgba(86,108,78,0.62)'; ctx.beginPath(); ctx.arc(x, y, r_m, 0, 6.2832); ctx.fill();
@@ -557,6 +669,7 @@ class FlightWorld {
       [[1100, 740], [700, 700], [200, 760]]
     ];
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    this.roadLines = roads.map((r) => this.sampleSpline(r, 14));
     roads.forEach((r) => {
       const p = this.sampleSpline(r, 14);
       ctx.beginPath(); p.forEach((q, k) => (k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
@@ -564,7 +677,8 @@ class FlightWorld {
       ctx.strokeStyle = '#F1EBDD'; ctx.lineWidth = 4.5; ctx.stroke();
     });
     const rand = this.makeRandom(11);
-    [[1400, 960, 14], [2080, 1400, 12], [1580, 1560, 10], [700, 720, 12], [2780, 1720, 12], [1990, 940, 8]].forEach((v) => {
+    this.villages = [[1400, 960, 14], [2080, 1400, 12], [1580, 1560, 10], [700, 720, 12], [2780, 1720, 12], [1990, 940, 8]];
+    this.villages.forEach((v) => {
       for (let k = 0; k < v[2]; k++) {
         const x = v[0] + (rand() - 0.5) * 120, y = v[1] + (rand() - 0.5) * 80, w = 9 + rand() * 9, d = 7 + rand() * 6, a = (rand() - 0.5) * 0.8;
         ctx.save(); ctx.translate(x, y); ctx.rotate(a);
@@ -640,8 +754,6 @@ class FlightWorld {
     ctx.fillStyle = 'rgba(42,42,38,0.72)'; ctx.textAlign = 'center';
     ctx.font = 'italic 300 44px Fraunces, Georgia, serif';
     ctx.fillText('A map of my work and interests', 2260, 2105);
-    ctx.font = '14px "IBM Plex Mono", monospace'; ctx.fillStyle = 'rgba(42,42,38,0.55)';
-    ctx.fillText('ARYAN PATEL · 2026 · CONTOURS EVERY 80 M · EVERY CURVE FROM AN EQUATION', 2260, 2140);
     ctx.textAlign = 'left';
     const sx = 120, sy = 2120;
     for (let k = 0; k < 5; k++) { ctx.fillStyle = k % 2 ? '#F3EEE1' : this.ink; ctx.fillRect(sx + k * 100, sy, 100, 8); }

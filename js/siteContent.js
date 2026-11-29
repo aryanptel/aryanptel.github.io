@@ -43,6 +43,20 @@ const siteContent = {
     }
   ],
 
+  // Research keywords lettered on the ground west of the Research airport, largest first.
+  // Taken from my CV. Edit freely; words that do not fit in the clearing are left out.
+  researchKeywords: {
+    large: ['synchronization', 'nonlinear dynamics', 'coupled oscillators', 'swarms', 'GNC'],
+    medium: ['Kuramoto', 'Stuart–Landau', 'generalized synchrony', 'Lyapunov exponents', 'bifurcations', 'complex networks',
+             'chaos', 'Koopman operator', 'computer vision', 'flight dynamics', 'multi-agent systems', 'leader–follower',
+             'fixed-wing aircraft', 'flight control', 'guidance & navigation', 'path planning', 'UAV autonomy', 'state estimation'],
+    small: ['explosive synchronization', 'Clifford algebra', 'swarmalators', 'Lorenz attractor', 'invariant manifolds', 'time delay',
+            'discrete maps', 'flocking', 'quadcopters', 'neural networks', 'symmetry', 'stability',
+            'data-driven models', 'Erdős–Rényi', 'scale-free networks',
+            'flight envelope', 'autopilot', 'sensor fusion', 'obstacle avoidance', 'visual navigation', 'collision-free flight',
+            'exploration', '3D mapping', 'signed distance fields', 'waypoints']
+  },
+
   // Wildlife photographs. Put image files in photos/ and fill in the fields.
   // The flight world shows the first 6; the simple version shows all 8.
   // Use compressed .webp or .jpg files, about 1600 px on the long side, with location (GPS) data removed.
