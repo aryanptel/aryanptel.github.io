@@ -561,7 +561,13 @@ class FlightWorld {
         img.src = URL.createObjectURL(blob);
       }, 'image/jpeg', 0.95);
     };
-    toImage(this.mapLayer, (img) => { this.mapLayer = img; });
+    toImage(this.mapLayer, (img) => {
+      this.mapLayer = img;
+      // Phones: keep the map as an ImageBitmap, which Chrome holds ready on the graphics chip. The image stays as fallback.
+      if (this.isPhone && typeof createImageBitmap === 'function') {
+        createImageBitmap(img).then((bmp) => { if (this.mapLayer === img) this.mapLayer = bmp; }).catch(() => {});
+      }
+    });
     toImage(this.mapThumb, (img) => { this.mapThumb = img; });
   }
 
@@ -1306,14 +1312,15 @@ class FlightWorld {
   }
 
   // ---------- drawing ----------
-  fit(el, dprCap) {
+  fit(el, dprCap, opaque) {
     if (!el) return null;
     const r = el.getBoundingClientRect();
     if (r.width < 10 || r.height < 10) return null;
     const d = Math.min(window.devicePixelRatio || 1, dprCap || Infinity);
     const pw = Math.round(r.width * d), ph = Math.round(r.height * d);
     if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph; }
-    const ctx = el.getContext('2d');
+    // An opaque canvas lets Chrome skip blending it with the page behind (the first getContext call decides).
+    const ctx = el.getContext('2d', opaque ? { alpha: false } : undefined);
     ctx.setTransform(d, 0, 0, d, 0, 0);
     return { ctx: ctx, w: r.width, h: r.height, dpr: d };
   }
@@ -1322,7 +1329,9 @@ class FlightWorld {
   drawGround(ctx) {
     const v = this.view, layer = this.mapLayer, s = this.mapScale;
     const stripHeight_px = 2;
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    // Phones: plain bilinear filtering. Chrome's 'high' quality resamples each of the ~450 strips with an
+    // expensive filter every frame, which is slow on Android (Firefox ignores the setting).
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = this.isPhone ? 'low' : 'high';
     for (let sy = 0; sy < v.h; sy += stripHeight_px) {
       const rfTop = this.groundForwardAtRow(sy), rfBottom = this.groundForwardAtRow(sy + stripHeight_px);
       if (rfTop === null || rfBottom === null) continue;
@@ -1712,7 +1721,7 @@ class FlightWorld {
   }
 
   drawWorld() {
-    const f = this.fit(this.cv.main, this.isPhone ? this.renderScaleSteps[this.renderScaleIndex] : null);
+    const f = this.fit(this.cv.main, this.isPhone ? this.renderScaleSteps[this.renderScaleIndex] : null, true);
     if (!f || !this.mapLayer || !this.view) return;
     const ctx = f.ctx, w = f.w, h = f.h, p = this.plane, dpr = f.dpr;
     const narrow = w < 720;
