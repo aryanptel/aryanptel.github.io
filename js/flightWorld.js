@@ -16,7 +16,16 @@ class FlightWorld {
     // Map image resolution, pixels per metre. Higher is sharper but uses more memory:
     // 1.25 gives a 4000 × 2750 px map (about 44 MB while painting). Devices reporting under 4 GB of memory get 1.0.
     const lowMemory = typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory < 4;
-    this.mapScale = lowMemory ? 1.0 : 1.25;
+    // Phones and small tablets: a touch screen whose short side is under 820 CSS px.
+    this.isPhone = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches &&
+      Math.min(window.screen.width, window.screen.height) < 820;
+    // Phones get a 3200 × 2200 px map (1.0 px/m); desktops keep 4000 × 2750 (1.25 px/m).
+    this.mapScale = lowMemory || this.isPhone ? 1.0 : 1.25;
+    // Drawing resolution of the main canvas (device pixels per CSS pixel). Desktop: the screen's own.
+    // Phones: capped at 1.75, then adjusted to the measured frame time (see adaptRenderScale).
+    this.renderScaleSteps = [1.75, 1.5, 1.25, 1.0];
+    this.renderScaleIndex = 0;
+    this.frameTimeAvg_ms = 16.7; this.frameCount = 0; this.minimapTimer_s = 0;
     // Size of every airfield (pad, runway, buildings, landing zone, clear zones) relative to the original design.
     this.airportScale = 1.5;
     // Map palette: muted sage, forest, olive, parchment, ivory, slate blue, burnt orange.
@@ -158,13 +167,33 @@ class FlightWorld {
       this.stepCamera(dt_s);
       this.stepLabels(dt_s);
       this.drawWorld();
-      this.drawMinimap();
+      // The minimap changes slowly: redraw it 10 times a second.
+      this.minimapTimer_s += dt_s;
+      if (this.minimapTimer_s >= 0.1) { this.minimapTimer_s = 0; this.drawMinimap(); }
       this.syncUi();
+      this.adaptRenderScale(now - this.frameStart_ms);
+      this.frameStart_ms = now;
       this.raf = requestAnimationFrame(tick);
     };
+    this.frameStart_ms = performance.now();
     this.raf = requestAnimationFrame(tick);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.checkMapStillPainted(); });
     this.focusStage();
+  }
+
+  // Phones only. Keeps a running average of the time between frames.
+  // Above 20 ms (under 50 fps) for about a second: draw at the next lower resolution.
+  // Below 14 ms for about 3 s: step back up (never above 1.75×).
+  adaptRenderScale(frame_ms) {
+    if (!this.isPhone || !(frame_ms > 0) || frame_ms > 200) return;
+    this.frameTimeAvg_ms += (frame_ms - this.frameTimeAvg_ms) * 0.05;
+    this.frameCount++;
+    const steps = this.renderScaleSteps;
+    if (this.frameCount > 60 && this.frameTimeAvg_ms > 20 && this.renderScaleIndex < steps.length - 1) {
+      this.renderScaleIndex++; this.frameCount = 0; this.frameTimeAvg_ms = 16.7;
+    } else if (this.frameCount > 180 && this.frameTimeAvg_ms < 14 && this.renderScaleIndex > 0) {
+      this.renderScaleIndex--; this.frameCount = 0; this.frameTimeAvg_ms = 16.7;
+    }
   }
 
   componentWillUnmount() {
@@ -1277,11 +1306,11 @@ class FlightWorld {
   }
 
   // ---------- drawing ----------
-  fit(el) {
+  fit(el, dprCap) {
     if (!el) return null;
     const r = el.getBoundingClientRect();
     if (r.width < 10 || r.height < 10) return null;
-    const d = window.devicePixelRatio || 1;
+    const d = Math.min(window.devicePixelRatio || 1, dprCap || Infinity);
     const pw = Math.round(r.width * d), ph = Math.round(r.height * d);
     if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph; }
     const ctx = el.getContext('2d');
@@ -1683,7 +1712,7 @@ class FlightWorld {
   }
 
   drawWorld() {
-    const f = this.fit(this.cv.main);
+    const f = this.fit(this.cv.main, this.isPhone ? this.renderScaleSteps[this.renderScaleIndex] : null);
     if (!f || !this.mapLayer || !this.view) return;
     const ctx = f.ctx, w = f.w, h = f.h, p = this.plane, dpr = f.dpr;
     const narrow = w < 720;
