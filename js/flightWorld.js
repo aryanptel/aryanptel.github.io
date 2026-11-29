@@ -16,9 +16,8 @@ class FlightWorld {
     this.mapScale = 0.75;
     // Map palette: muted sage, forest, olive, parchment, ivory, slate blue, burnt orange.
     this.ink = '#2A2A26';
-    // Clearing in the middle of the map, west of the About Me airport, where research keywords are lettered on the ground (world metres).
-    // Words flow around the river, roads, villages, airfields and fact symbols inside it.
-    this.keywordField = { x0_m: 1000, y0_m: 860, x1_m: 2320, y1_m: 1820, edge_m: 60 };
+    // Research keywords are lettered on open ground all over the map; their boxes (world metres) are kept here.
+    this.keywordBoxes = [];
     this.sepia = 'rgba(122,98,72,';
     this.slate = 'rgba(84,104,120,';
     this.accent = '#A8501F';
@@ -220,25 +219,16 @@ class FlightWorld {
     return h;
   }
 
-  // 1 inside the keyword clearing, 0 outside, with a soft edge edge_m wide.
-  keywordFieldWeight(x_m, y_m) {
-    const F = this.keywordField;
-    const inside_m = Math.min(x_m - F.x0_m, F.x1_m - x_m, y_m - F.y0_m, F.y1_m - y_m);
-    return this.clamp(inside_m / F.edge_m + 1, 0, 1);
-  }
-
-  // Research keywords lettered flat on the ground, like region names on a survey map.
-  // Layout: largest words first; each word walks out along a spiral centred on the About Me airfield
-  // and takes the first spot where its box lies inside the clearing, touches no placed word,
-  // and keeps clear of water, airfields, villages, fact symbols and the phugoid track.
-  // Like region names on a real map, words may run across roads and rivers.
+  // Research keywords lettered flat on the open ground of the whole map, like region names on a survey map.
+  // Open ground: dry land outside forests, away from airfields, villages, discoveries, the title block and scale bar.
+  // Layout (largest words first): for each word, find up to 30 spots where it fits, then keep the one
+  // farthest from every word already placed. This spreads the words evenly instead of clumping them.
   // If not every word fits, all sizes shrink by 8 % and the layout is redone.
   // About a third of the smaller words run vertically. Fixed random seed, so the layout never changes.
   drawResearchKeywords(ctx) {
     const kw = siteContent.researchKeywords;
     if (!kw) return;
-    const F = this.keywordField;
-    const x0_m = F.x0_m + 10, y0_m = F.y0_m + 10, x1_m = F.x1_m - 10, y1_m = F.y1_m - 10;
+    const W = this.worldWidth_m, H = this.worldHeight_m, margin_m = 70;
     const tiers = [
       { words: kw.large || [], size_m: 70, weight: 400, colors: ['rgba(104,40,28,0.86)', 'rgba(72,68,62,0.82)'], verticalChance: 0.15 },
       { words: kw.medium || [], size_m: 42, weight: 400, colors: ['rgba(104,40,28,0.84)', 'rgba(72,68,62,0.82)', 'rgba(128,82,70,0.82)'], verticalChance: 0.3 },
@@ -246,52 +236,44 @@ class FlightWorld {
     ];
     const total = tiers.reduce((n, t) => n + t.words.length, 0);
 
-    // Obstacles: polylines with a clearance, and discs.
-    const lines = [];
-    // The phugoid track (a discovery): its centre line, 60 m to the side of the start–end chord, with room for its ±70 m swing.
-    lines.push({ pts: [[1778, 1306], [2238, 1486]], clear_m: 80 });
-    const discs = this.airports.map((a) => [a.x_m, a.y_m, 215])
-      .concat((this.villages || []).map((v) => [v[0], v[1], 55]))
-      .concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, 30]));
-    // Blocked-ground grid over the clearing, 4 m cells: a cell is blocked if it lies within the clearance
-    // of a river or road, or inside a disc. A summed-area table then counts blocked cells in any box in constant time.
-    const cell_m = 4, nx = Math.ceil((x1_m - x0_m) / cell_m), ny = Math.ceil((y1_m - y0_m) / cell_m);
-    const sat = new Float32Array((nx + 1) * (ny + 1));
+    // Places to keep clear: discs (x, y, radius) and the phugoid track.
+    const discs = this.airports.map((a) => [a.x_m, a.y_m, a.id === 'nature' ? 270 : 215])
+      .concat((this.villages || []).map((v) => [v[0], v[1], 70]))
+      .concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, n.id === 'kuramoto' ? 110 : 40]))
+      .concat([[1300, 330, 210], [2260, 2110, 330], [370, 2112, 290]])
+      .concat(this.spotHeights.map((pk) => [pk[0] + 40, pk[1], 75]));
+    const track = [[1778, 1306], [2238, 1486]], trackClear_m = 80;
     const distToSegment = (px, py, ax, ay, bx, by) => {
       const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
       const t = len2 ? this.clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1) : 0;
       return Math.hypot(px - ax - t * dx, py - ay - t * dy);
     };
-    const nearLines = lines.map((L) => ({ clear_m: L.clear_m, pts: L.pts.filter((q) => q[0] > x0_m - 80 && q[0] < x1_m + 80 && q[1] > y0_m - 80 && q[1] < y1_m + 80) }))
-      .filter((L) => L.pts.length > 1);
+
+    // Blocked-ground grid on the terrain grid (8 m cells), with a summed-area table for constant-time box checks.
+    const G = this.heightGrid, forest = this.forestGrid, nx = G.cols, ny = G.rows, cell_m = G.step_m;
+    const sat = new Float32Array((nx + 1) * (ny + 1));
     for (let j = 0; j < ny; j++) {
       let rowSum = 0;
       for (let i = 0; i < nx; i++) {
-        const px = x0_m + (i + 0.5) * cell_m, py = y0_m + (j + 0.5) * cell_m;
-        let blocked = discs.some((d) => Math.hypot(px - d[0], py - d[1]) < d[2]) || this.terrainHeight(px, py) < 0.13;
-        for (let a = 0; !blocked && a < nearLines.length; a++) {
-          const L = nearLines[a];
-          for (let k = 1; k < L.pts.length; k++) if (distToSegment(px, py, L.pts[k - 1][0], L.pts[k - 1][1], L.pts[k][0], L.pts[k][1]) < L.clear_m) { blocked = true; break; }
-        }
+        const px = i * cell_m, py = j * cell_m, h = G.grid[j * nx + i];
+        let blocked = h < 0.13 || (forest[j * nx + i] > 0.55 && h < 0.68);
+        if (!blocked) blocked = discs.some((d) => Math.hypot(px - d[0], py - d[1]) < d[2]);
+        if (!blocked) blocked = distToSegment(px, py, track[0][0], track[0][1], track[1][0], track[1][1]) < trackClear_m;
         rowSum += blocked ? 1 : 0;
         sat[(j + 1) * (nx + 1) + i + 1] = sat[j * (nx + 1) + i + 1] + rowSum;
       }
     }
     const blockedIn = (b) => {
-      const i0 = this.clamp(Math.floor((b.x - x0_m) / cell_m), 0, nx), i1 = this.clamp(Math.ceil((b.x + b.w - x0_m) / cell_m), 0, nx);
-      const j0 = this.clamp(Math.floor((b.y - y0_m) / cell_m), 0, ny), j1 = this.clamp(Math.ceil((b.y + b.h - y0_m) / cell_m), 0, ny);
+      const i0 = this.clamp(Math.floor(b.x / cell_m), 0, nx), i1 = this.clamp(Math.ceil((b.x + b.w) / cell_m) + 1, 0, nx);
+      const j0 = this.clamp(Math.floor(b.y / cell_m), 0, ny), j1 = this.clamp(Math.ceil((b.y + b.h) / cell_m) + 1, 0, ny);
       return sat[j1 * (nx + 1) + i1] - sat[j0 * (nx + 1) + i1] - sat[j1 * (nx + 1) + i0] + sat[j0 * (nx + 1) + i0];
     };
-    const clearOfObstacles = (b) => blockedIn(b) === 0;
-
-    // Spiral centre: the About Me airfield, where every visitor starts.
-    const home = this.airportById('home'), cx_m = home.x_m, cy_m = home.y_m + 30;
 
     const layout = (scale) => {
-      const rand = this.makeRandom(11), placed = [], gap_m = 10 * scale;
-      const fits = (b) => b.x >= x0_m && b.y >= y0_m && b.x + b.w <= x1_m && b.y + b.h <= y1_m &&
+      const rand = this.makeRandom(11), placed = [], gap_m = 14 * scale;
+      const fits = (b) => b.x >= margin_m && b.y >= margin_m && b.x + b.w <= W - margin_m && b.y + b.h <= H - margin_m &&
         !placed.some((p) => b.x < p.x + p.w + gap_m && p.x < b.x + b.w + gap_m && b.y < p.y + p.h + gap_m && p.y < b.y + b.h + gap_m) &&
-        clearOfObstacles(b);
+        blockedIn(b) === 0;
       tiers.forEach((tier) => {
         tier.words.forEach((word, k) => {
           const size_m = tier.size_m * scale;
@@ -299,16 +281,21 @@ class FlightWorld {
           const width_m = ctx.measureText(word).width, height_m = size_m * 0.82;
           const vertical = rand() < tier.verticalChance;
           const w = vertical ? height_m : width_m, h = vertical ? width_m : height_m;
-          // Walk out along an Archimedean spiral (r = b·θ) from the About Me airfield, in steps of about 6 m of arc;
-          // take the first spot that fits. Each word starts the spiral at its own angle so the ring fills evenly.
-          const phase_rad = rand() * 6.2832, b_m = 6;
-          for (let theta = 0, r_m = 0; r_m < 1100; theta += 6 / Math.max(r_m, 30)) {
-            r_m = b_m * theta / 6.2832 * 6;
-            const box = { x: cx_m + r_m * Math.cos(theta + phase_rad) - w / 2, y: cy_m + r_m * Math.sin(theta + phase_rad) - h / 2, w: w, h: h };
+          let best = null, bestDist_m = -1, found = 0;
+          for (let attempt = 0; attempt < 4000 && found < 30; attempt++) {
+            const box = { x: margin_m + rand() * (W - 2 * margin_m - w), y: margin_m + rand() * (H - 2 * margin_m - h), w: w, h: h };
             if (!fits(box)) continue;
-            placed.push({ x: box.x, y: box.y, w: w, h: h, word: word, vertical: vertical, font: ctx.font, color: tier.colors[k % tier.colors.length] });
-            break;
+            found++;
+            // Distance from this box's centre to the nearest placed box (edge to centre), so big words keep big gaps.
+            const cx = box.x + w / 2, cy = box.y + h / 2;
+            let d_m = 1e9;
+            for (let q = 0; q < placed.length; q++) {
+              const p = placed[q], ex = Math.max(p.x - cx, 0, cx - p.x - p.w), ey = Math.max(p.y - cy, 0, cy - p.y - p.h);
+              d_m = Math.min(d_m, Math.hypot(ex, ey));
+            }
+            if (d_m > bestDist_m) { bestDist_m = d_m; best = box; }
           }
+          if (best) placed.push({ x: best.x, y: best.y, w: w, h: h, word: word, vertical: vertical, font: ctx.font, color: tier.colors[k % tier.colors.length] });
         });
       });
       return placed;
@@ -323,6 +310,7 @@ class FlightWorld {
       ctx.restore();
     });
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    this.keywordBoxes = placed.map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h }));
     this.keywordsPlaced = placed.length; this.keywordScale = scale;
   }
 
@@ -409,6 +397,7 @@ class FlightWorld {
       forest[j * cols + i] = this.forestDensity(i * step_m, j * step_m);
     }
     this.heightGrid = { grid: grid, cols: cols, rows: rows, step_m: step_m };
+    this.forestGrid = forest;
 
     // Relief shading: light from the north-west at 45 degrees; lit slopes warm, shaded slopes cool.
     const L = [-0.5, -0.5, 0.707], flatLight = L[2], exaggeration = this.elevationScale_m * 1.3;
@@ -424,7 +413,7 @@ class FlightWorld {
         let light = ((-gx) * L[0] + (-gy) * L[1] + L[2]) / nlen / flatLight;
         let c = this.heightColor(h);
         if (h >= 0.12) {
-          const fw = this.clamp((forest[j * cols + i] - 0.53) / 0.07, 0, 1) * (h < 0.58 ? 1 : this.clamp((0.7 - h) / 0.12, 0, 1)) * (1 - this.keywordFieldWeight(i * step_m, j * step_m));
+          const fw = this.clamp((forest[j * cols + i] - 0.53) / 0.07, 0, 1) * (h < 0.58 ? 1 : this.clamp((0.7 - h) / 0.12, 0, 1));
           if (fw > 0) c = [c[0] + (112 - c[0]) * 0.55 * fw, c[1] + (132 - c[1]) * 0.55 * fw, c[2] + (100 - c[2]) * 0.55 * fw];
           light = this.clamp(light, 0.5, 1.25);
           if (light < 1) { const k = (1 - light) * 0.9; c = [c[0] * (1 - k) + 96 * k * 0.9, c[1] * (1 - k) + 110 * k * 0.9, c[2] * (1 - k) + 124 * k * 0.9]; }
@@ -463,6 +452,7 @@ class FlightWorld {
     this.drawRivers(ctx);
     this.drawForestStipple(ctx);
     this.drawRoadsAndVillages(ctx);
+    this.spotHeights = this.computeSpotHeights();
     this.drawResearchKeywords(ctx);
     this.drawPhugoidTrack(ctx);
     this.drawLorenzField(ctx, 1300, 330);
@@ -481,12 +471,6 @@ class FlightWorld {
     this.mapThumb = thumb;
 
     const rand = this.makeRandom(7);
-    this.clouds = [];
-    for (let c = 0; c < 6; c++) {
-      const puffs = [];
-      for (let k = 0; k < 7; k++) puffs.push([(rand() - 0.5) * 260, (rand() - 0.5) * 100, 45 + rand() * 60]);
-      this.clouds.push({ x_m: rand() * W, y_m: rand() * H, puffs: puffs });
-    }
     this.birds = [];
     for (let b = 0; b < 22; b++) {
       const a = rand() * 6.2832;
@@ -580,7 +564,7 @@ class FlightWorld {
         const x = i * step_m, y = j * step_m;
         if (placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < 380)) continue;
         if (this.airports.some((a) => Math.hypot(a.x_m - x, a.y_m - y) < 340)) continue;
-        if (this.keywordFieldWeight(x, y) > 0) continue;
+        if (this.keywordBoxes.some((b) => x > b.x - 40 && x < b.x + b.w + 40 && y > b.y - 20 && y < b.y + b.h + 20)) continue;
         const gx = grid[j * cols + i + 1] - grid[j * cols + i - 1], gy = grid[(j + 1) * cols + i] - grid[(j - 1) * cols + i];
         if (Math.hypot(gx, gy) < 0.012) continue;
         let ang = Math.atan2(gy, gx) + Math.PI / 2;
@@ -597,8 +581,9 @@ class FlightWorld {
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
 
-  drawSpotHeights(ctx) {
-    const G = this.heightGrid;
+  // Peaks for the spot-height markers: the highest point within 200 m of each seed, skipping any near an airfield.
+  computeSpotHeights() {
+    const peaks = [];
     [[2650, 480], [2300, 300], [2950, 850], [1000, 400], [300, 500]].forEach((c) => {
       let best = [c[0], c[1]], bestH = -1;
       for (let dy = -200; dy <= 200; dy += 16) for (let dx = -200; dx <= 200; dx += 16) {
@@ -606,6 +591,14 @@ class FlightWorld {
         if (h > bestH) { bestH = h; best = [c[0] + dx, c[1] + dy]; }
       }
       if (this.airports.some((a) => Math.hypot(a.x_m - best[0], a.y_m - best[1]) < 260)) return;
+      peaks.push([best[0], best[1], bestH]);
+    });
+    return peaks;
+  }
+
+  drawSpotHeights(ctx) {
+    (this.spotHeights || this.computeSpotHeights()).forEach((pk) => {
+      const best = [pk[0], pk[1]], bestH = pk[2];
       ctx.fillStyle = this.ink;
       ctx.beginPath(); ctx.moveTo(best[0], best[1] - 9); ctx.lineTo(best[0] - 8, best[1] + 6); ctx.lineTo(best[0] + 8, best[1] + 6); ctx.closePath(); ctx.fill();
       ctx.font = 'italic 17px Newsreader, Georgia, serif';
@@ -613,7 +606,6 @@ class FlightWorld {
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(240,235,222,0.9)'; ctx.strokeText(text, best[0] + 12, best[1] + 6);
       ctx.fillStyle = this.ink; ctx.fillText(text, best[0] + 12, best[1] + 6);
     });
-    return G;
   }
 
   drawRivers(ctx) {
@@ -650,7 +642,7 @@ class FlightWorld {
       if (h < 0.13 || h > 0.66) continue;
       let blocked = false;
       for (let q = 0; q < avoid.length; q++) { if (Math.hypot(x - avoid[q][0], y - avoid[q][1]) < avoid[q][2]) { blocked = true; break; } }
-      if (blocked || this.keywordFieldWeight(x, y) > rand()) continue;
+      if (blocked) continue;
       const r_m = 3.5 + rand() * 3.5;
       ctx.fillStyle = 'rgba(46,60,42,0.28)'; ctx.beginPath(); ctx.arc(x + r_m * 0.5, y + r_m * 0.5, r_m, 0, 6.2832); ctx.fill();
       ctx.fillStyle = 'rgba(86,108,78,0.62)'; ctx.beginPath(); ctx.arc(x, y, r_m, 0, 6.2832); ctx.fill();
@@ -1211,12 +1203,6 @@ class FlightWorld {
     if (!this.reduceMotion) {
       this.stepBirds(dt_s);
       this.stepDrones(dt_s);
-      for (let i = 0; i < this.clouds.length; i++) {
-        const c = this.clouds[i];
-        c.x_m += 6 * dt_s; c.y_m += 2 * dt_s;
-        if (c.x_m > this.worldWidth_m + 300) c.x_m = -300;
-        if (c.y_m > this.worldHeight_m + 200) c.y_m = -200;
-      }
     }
     const p = this.plane;
     if (p.altitudeFraction > 0.3) {
@@ -1473,16 +1459,6 @@ class FlightWorld {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  drawCloudLayer(ctx, z_m, fill, offsetX_m, offsetY_m) {
-    ctx.fillStyle = fill;
-    this.clouds.forEach((c) => c.puffs.forEach((q) => {
-      const cx = c.x_m + q[0] + offsetX_m, cy = c.y_m + q[1] + offsetY_m;
-      const o = this.project(cx, cy, z_m), e = this.project(cx + q[2], cy, z_m), n = this.project(cx, cy - q[2], z_m);
-      if (!o || !e || !n) return;
-      ctx.beginPath(); ctx.ellipse(o.x, o.y, Math.abs(e.x - o.x), Math.max(2, Math.abs(n.y - o.y)), 0, 0, 6.2832); ctx.fill();
-    }));
-  }
-
   measureView() {
     const el = this.cv.main;
     if (!el) return;
@@ -1665,9 +1641,6 @@ class FlightWorld {
 
     ctx.fillStyle = '#E6DFCF'; ctx.fillRect(0, 0, w, h);
     this.drawGround(ctx);
-    const haze = ctx.createLinearGradient(0, 0, 0, h * 0.42);
-    haze.addColorStop(0, 'rgba(236,231,219,0.9)'); haze.addColorStop(1, 'rgba(236,231,219,0)');
-    ctx.fillStyle = haze; ctx.fillRect(0, 0, w, h * 0.42);
 
     const highlightIds = [];
     if (this.state.selectedId) highlightIds.push(this.state.selectedId);
@@ -1711,7 +1684,6 @@ class FlightWorld {
       }
     }
 
-    this.drawCloudLayer(ctx, 0, 'rgba(38,44,36,0.05)', 190, 155);
 
     const objects = this.collectObjects();
     objects.forEach((o) => { if (o.shadow && o.footprint.length) this.drawPrismShadow(ctx, o.footprint, o.z1); });
@@ -1741,7 +1713,6 @@ class FlightWorld {
     }
 
     this.drawPlane3D(ctx, dpr);
-    this.drawCloudLayer(ctx, 420, 'rgba(248,246,240,0.5)', 0, 0);
 
     this.drawLabels(ctx, narrow);
 
