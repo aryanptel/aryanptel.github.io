@@ -5,6 +5,10 @@
 const siteContent = {
   email: 'arynptel@gmail.com',
 
+  // Visitor counter (GoatCounter, no cookies). Sign up at https://www.goatcounter.com, then put your site code here,
+  // e.g. 'aryanptel' for https://aryanptel.goatcounter.com. Leave '' to switch counting off.
+  analytics: { goatcounterCode: 'arynptel' },
+
   links: {
     github: 'https://github.com/aryanptel',
     linkedin: 'https://www.linkedin.com/in/aryan-patel-96b128222/',

@@ -988,6 +988,8 @@ class FlightWorld {
   openPanel(id) {
     clearTimeout(this.panelTimer);
     this.markVisited(id);
+    const a = this.airportById(id);
+    if (typeof visitorCounter !== 'undefined') visitorCounter.countEvent('section-' + id, 'Opened: ' + (a ? a.name : id));
     this.setState({ panelId: id, panelShown: this.reduceMotion, selectedId: null, menuOpen: false, photoIndex: -1, guideOpen: false });
     if (!this.reduceMotion) requestAnimationFrame(() => requestAnimationFrame(() => this.setState({ panelShown: true })));
   }
@@ -2124,9 +2126,9 @@ class FlightWorld {
     if (v.wide) {
       nav = '<nav class="nav" aria-label="All sections">' +
         this.airports.map((a) => `<button type="button" class="navItem${st.panelId === a.id ? ' isActive' : ''}" data-action="openSection" data-arg="${a.id}"><span class="key">${a.key}</span> ${this.shortLabels[a.id]}</button>`).join('') +
-        '<span class="navRule" aria-hidden="true"></span><a class="navSimple" href="simple/">SIMPLE VERSION ↗</a></nav>';
+        '<span class="navRule" aria-hidden="true"></span><a class="navSimple" href="simple/" data-goatcounter-click="simple-version-menu">SIMPLE VERSION ↗</a></nav>';
     } else {
-      nav = `<div class="navNarrowRow"><a class="navSimpleChip" href="simple/">SIMPLE</a><button type="button" class="menuButton" data-action="toggleMenu" aria-expanded="${st.menuOpen}">MENU</button></div>`;
+      nav = `<div class="navNarrowRow"><a class="navSimpleChip" href="simple/" data-goatcounter-click="simple-version-chip">SIMPLE</a><button type="button" class="menuButton" data-action="toggleMenu" aria-expanded="${st.menuOpen}">MENU</button></div>`;
       if (st.menuOpen) {
         nav += '<nav class="menuList" aria-label="All sections">' +
           this.airports.map((a) => `<button type="button" class="menuItem" data-action="openSection" data-arg="${a.id}"><span class="key">${a.key}</span>  ${esc(a.name)}</button>`).join('') +
@@ -2166,7 +2168,7 @@ class FlightWorld {
       const body = v.wide
         ? '<div class="guideGrid">' + rows.map((r) => `<span class="guideKey">${r[0]}</span><span>${r[1]}</span>`).join('') + '</div>'
         : '<p class="guideText">Push the stick to steer. Tap the map to fly there and circle. Tap an airport to open its section.</p>';
-      guide = `<div class="guide"><div class="cardHead plain">CONTROLS</div>${body}<p class="guideText guideSimple">Not in the mood to fly? <a href="simple/">Open the simple version →</a></p><div class="guideFoot"><button type="button" class="btnLine small" data-action="closeGuide">GOT IT</button></div></div>`;
+      guide = `<div class="guide"><div class="cardHead plain">CONTROLS</div>${body}<p class="guideText guideSimple">Not in the mood to fly? <a href="simple/" data-goatcounter-click="simple-version-guide">Open the simple version →</a></p><div class="guideFoot"><button type="button" class="btnLine small" data-action="closeGuide">GOT IT</button></div></div>`;
     }
     this.uiEls.guide = this.setRegion('guide', guide);
 
