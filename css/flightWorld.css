@@ -203,3 +203,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .noteTitle { font: 400 23px/1.25 var(--serif); }
 .noteSummary { font-size: 16px; line-height: 1.5; opacity: 0.85; }
 .noteRead { margin-top: 4px; font: 12px var(--mono); letter-spacing: 0.06em; color: var(--accent); }
+
+/* Aircraft picker in the name box: PROP or JET. */
+.planePick { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.planePickLabel { margin-right: 4px; font: 10px var(--mono); letter-spacing: 0.1em; color: var(--inkMuted); }
+.planePick button { min-height: 26px; padding: 0 9px; border: 1px solid rgba(42, 42, 38, 0.25); border-radius: 999px; background: transparent; color: var(--ink); font: 10px var(--mono); letter-spacing: 0.08em; cursor: pointer; }
+.planePick button:hover { border-color: var(--accent); }
+.planePick button.isActive { background: #2A2A26; border-color: #2A2A26; color: #F3EEE1; }
+.isNarrow .planePick button { min-height: 30px; padding: 0 11px; }

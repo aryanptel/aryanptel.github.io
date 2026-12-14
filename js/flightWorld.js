@@ -150,6 +150,10 @@ class FlightWorld {
     this.closePanel = () => this.backToPlane();
     this.closeNote = () => { this.setState({ noteId: null }); this.focusStage(); };
     this.closeGuide = () => { this.setState({ guideOpen: false }); this.focusStage(); };
+    // Aircraft picker: 'prop' (light aircraft) or 'jet' (swept-wing jet). Only the drawing changes, not the flight.
+    this.aircraft = 'prop';
+    this.pickProp = () => this.setAircraft('prop');
+    this.pickJet = () => this.setAircraft('jet');
     this.prevPhoto = () => this.setState((st) => ({ photoIndex: (st.photoIndex - 1 + this.photoSlots.length) % this.photoSlots.length }));
     this.nextPhoto = () => this.setState((st) => ({ photoIndex: (st.photoIndex + 1) % this.photoSlots.length }));
     this.closePhoto = () => this.setState({ photoIndex: -1 });
@@ -921,6 +925,19 @@ class FlightWorld {
 
   clearTarget() { this.targetX_m = null; this.targetY_m = null; this.loiterActive = false; }
 
+  setAircraft(kind) {
+    if (kind !== 'prop' && kind !== 'jet') return;
+    const changed = kind !== this.aircraft;
+    this.aircraft = kind;
+    try { localStorage.setItem('aryanSiteAircraft', kind); } catch (e) { /* storage blocked: keep the choice for this visit only */ }
+    document.querySelectorAll('.planePick button').forEach((b) => {
+      const on = b.dataset.kind === kind;
+      b.classList.toggle('isActive', on); b.setAttribute('aria-pressed', String(on));
+    });
+    if (changed && typeof visitorCounter !== 'undefined') visitorCounter.countEvent('aircraft-' + kind, 'Aircraft: ' + kind);
+    this.focusStage();
+  }
+
   closeGuideIfOpen() { if (this.state.guideOpen) this.setState({ guideOpen: false }); }
 
   joystickCenter() { return [86, this.viewHeight_px - 96]; }
@@ -1523,7 +1540,40 @@ class FlightWorld {
     return items;
   }
 
+  // Swept-wing jet, seen from above (x forward, y to the right). Dark body with an orange racing stripe,
+  // thin teal pinstripes, orange leading-edge stripes on the wings and orange tips on the tailplane.
+  drawJetShape(ctx, bank_rad, isShadow) {
+    const ink = isShadow ? 'rgba(38,44,36,0.22)' : '#2A2A26';
+    const lowWing = isShadow ? ink : '#4A4944';
+    const orange = '#E0712F', teal = '#6FB3C2';
+    const poly = (pts, fill) => { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach((q, k) => (k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill(); };
+    [1, -1].forEach((side) => {
+      const low = !isShadow && Math.sign(bank_rad) === side && Math.abs(bank_rad) > 0.05;
+      poly([[7, 0], [-8, side * 21], [-12, side * 21], [-6, 0]], low ? lowWing : ink);
+      poly([[-17, 0], [-24, side * 9], [-26.5, side * 9], [-24, 0]], ink);
+      if (!isShadow) {
+        poly([[5.3, side * 2.4], [-8.3, side * 20.4], [-9.7, side * 20.4], [3.9, side * 2.4]], orange);
+        poly([[-8, side * 21], [-12, side * 21], [-11.7, side * 19.6], [-8.9, side * 19.6]], orange);
+        poly([[-23.1, side * 7.6], [-24, side * 9], [-26.5, side * 9], [-26.3, side * 7.6]], orange);
+      }
+    });
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.moveTo(22, 0); ctx.bezierCurveTo(20, -3.4, 10, -3.6, -8, -2.8); ctx.lineTo(-26, -1.2); ctx.lineTo(-26, 1.2); ctx.lineTo(-8, 2.8); ctx.bezierCurveTo(10, 3.6, 20, 3.4, 22, 0);
+    ctx.fill();
+    [1, -1].forEach((side) => {
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.roundRect(-17, side > 0 ? 3 : -6, 7, 3, 1.4); ctx.fill();
+      if (!isShadow) { ctx.fillStyle = '#6A6862'; ctx.fillRect(-10.8, side > 0 ? 3.4 : -5.6, 0.8, 2.2); }
+    });
+    if (!isShadow) {
+      poly([[11, -0.85], [-25, -0.55], [-25, 0.55], [11, 0.85]], orange);
+      ctx.fillStyle = teal; ctx.fillRect(-22, -1.6, 32, 0.45); ctx.fillRect(-22, 1.15, 32, 0.45);
+      ctx.fillStyle = '#8A9AA8'; ctx.beginPath(); ctx.ellipse(14.5, 0, 3, 1.6, 0, 0, 6.2832); ctx.fill();
+    }
+  }
+
   drawPlaneShape(ctx, bank_rad, isShadow) {
+    if (this.aircraft === 'jet') { this.drawJetShape(ctx, bank_rad, isShadow); return; }
     const ink = isShadow ? 'rgba(38,44,36,0.22)' : '#2A2A26';
     const lowWing = isShadow ? ink : '#55534C';
     const wing = (side) => {
@@ -1568,7 +1618,14 @@ class FlightWorld {
     if (this.applyFrame(ctx, dpr, [p.x_m, p.y_m, z_m + 4], forward, right, size)) this.drawPlaneShape(ctx, p.bank_rad, false);
     if (this.applyFrame(ctx, dpr, [p.x_m, p.y_m, z_m + 4], forward, up, size)) {
       ctx.fillStyle = '#2A2A26';
-      ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(-21, 9); ctx.lineTo(-24, 9); ctx.lineTo(-23, 0); ctx.closePath(); ctx.fill();
+      if (this.aircraft === 'jet') {
+        // Swept fin with an orange band below the T-tail.
+        ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-24, 10); ctx.lineTo(-27, 10); ctx.lineTo(-25.5, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#E0712F';
+        ctx.beginPath(); ctx.moveTo(-20.5, 6.5); ctx.lineTo(-22, 8); ctx.lineTo(-26.7, 8); ctx.lineTo(-26.5, 6.5); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(-21, 9); ctx.lineTo(-24, 9); ctx.lineTo(-23, 0); ctx.closePath(); ctx.fill();
+      }
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -2112,6 +2169,13 @@ class FlightWorld {
     this.panelLeftEl = byId('panelLeft');
     this.simpleBigEl = byId('simpleBig');
     this.logbookEl = byId('logbook');
+    let savedAircraft = 'prop';
+    try { savedAircraft = localStorage.getItem('aryanSiteAircraft') || 'prop'; } catch (e) { /* storage blocked */ }
+    this.aircraft = savedAircraft === 'jet' ? 'jet' : 'prop';
+    document.querySelectorAll('.planePick button').forEach((b) => {
+      const on = b.dataset.kind === this.aircraft;
+      b.classList.toggle('isActive', on); b.setAttribute('aria-pressed', String(on));
+    });
     const stage = this.stageEl, canvas = this.cv.main;
     stage.addEventListener('keydown', this.onKeyDown);
     stage.addEventListener('keyup', this.onKeyUp);
@@ -2189,7 +2253,7 @@ class FlightWorld {
 
     let guide = '';
     if (v.guideOpen) {
-      const rows = [['← → / A D', 'turn'], ['↑ / W', 'take off'], ['↓ / S', 'land on the runway below'], ['Space', 'back to the plane'], ['Click map', 'fly there and circle'], ['Click airport', 'open its card'], ['1 – 6', 'open a section directly']];
+      const rows = [['← → / A D', 'turn'], ['↑ / W', 'take off'], ['↓ / S', 'land on the runway below'], ['Space', 'back to the plane'], ['Click map', 'fly there and circle'], ['Click airport', 'open its card'], ['1 – 7', 'open a section directly']];
       const body = v.wide
         ? '<div class="guideGrid">' + rows.map((r) => `<span class="guideKey">${r[0]}</span><span>${r[1]}</span>`).join('') + '</div>'
         : '<p class="guideText">Push the stick to steer. Tap the map to fly there and circle. Tap an airport to open its section.</p>';
