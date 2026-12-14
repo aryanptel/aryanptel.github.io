@@ -2275,6 +2275,7 @@ class FlightWorld {
         <p>As a researcher, I bring nonlinear dynamics, stability theory and data-driven modelling to real flying systems, taking ideas from equations to flight tests. Alongside industry work, I study synchronization in coupled systems and path planning for autonomous drones.</p>
         <p>Outside work, I'm usually outdoors photographing wildlife.</p>
         <div class="facts"><span>EDUCATION</span><span>Physics, IISER Tirupati</span><span>NOW</span><span>Flight control, Raphe mPhibr</span></div>
+        <a class="textLink" href="howItFlies/" data-goatcounter-click="how-it-flies-about">HOW THIS MAP FLIES: THE PHYSICS →</a>
         <div class="sectionLabel">OTHER SECTIONS</div><div class="nextList">` +
         this.airports.filter((a) => a.id !== 'home').map((a) => `<button type="button" class="nextItem" data-action="flyTo" data-arg="${a.id}"><span class="nextName"><span class="key">${a.key}</span>  ${esc(a.name)}</span><span class="nextGo">FLY THERE →</span></button>`).join('') + '</div>';
     } else if (st.panelId === 'hangar') {
