@@ -431,6 +431,12 @@ class SimpleSite {
     byId('photoGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-photo]'); if (b) this.setState({ openIndex: Number(b.dataset.photo) }); });
     const links = siteContent.links;
     this.fillPublications();
+    const esc = escapeHtml;
+    byId('noteList').innerHTML = (siteContent.posts || []).map((n) => `<a href="../${esc(n.href)}" data-goatcounter-click="note-${esc(n.id)}-simple" style="display: block; padding: 18px 22px 16px; border-left: 3px solid #B5401F; border-radius: 0 8px 8px 0; background: rgba(181,64,31,0.07); color: #1B1B1B; text-decoration: none">
+        <div style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: #B5401F">${esc(n.date)}</div>
+        <div style="margin-top: 8px; font-family: 'Fraunces', Georgia, serif; font-size: 26px; line-height: 1.25">${esc(n.title)}</div>
+        <div style="margin-top: 6px; font-size: 17px; line-height: 1.5; color: #5A564E">${esc(n.summary)}</div>
+        <div style="margin-top: 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #B5401F">Read →</div></a>`).join('');
     const rows = [['GitHub ↗', links.github, true], ['LinkedIn ↗', links.linkedin, true], ['ORCID ↗', links.orcid, true], ['CV (PDF) ↓', links.cvPdf, false]].filter((r) => r[1]);
     byId('contactLinks').innerHTML = rows.map((r) => `<a href="${escapeHtml(r[1])}" style="color: #E8E4D8"${r[2] ? ' target="_blank" rel="noopener"' : ''}>${r[0]}</a>`).join('');
     if (links.cvPdf) byId('heroCv').href = links.cvPdf; else byId('heroCv').hidden = true;

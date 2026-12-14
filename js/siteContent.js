@@ -17,6 +17,18 @@ const siteContent = {
     papers: 'https://scholar.google.com/citations?user=bQRvSv0AAAAJ&hl=en'   // all papers (Google Scholar)
   },
 
+  // Notes (blog posts), newest first. Shown at the Notes airport and in the simple version.
+  // href is relative to the site root, e.g. 'howItFlies/'.
+  posts: [
+    {
+      id: 'how-it-flies',
+      title: 'How this map flies',
+      date: 'December 2026',
+      summary: 'The physics behind this website: coordinated turns, the loiter law, the drone swarm, and how the land is drawn.',
+      href: 'howItFlies/'
+    }
+  ],
+
   // Publications, newest first. Shown at the end of the Research section.
   // My own name, written exactly as in `me`, is shown in bold. Leave link '' to show the entry without a link.
   me: 'A. Patel',

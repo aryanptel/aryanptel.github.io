@@ -194,3 +194,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 @media (prefers-reduced-motion: reduce) {
   .panel { transition: none !important; }
 }
+
+/* Notes airport: list of posts. */
+.noteList { display: flex; flex-direction: column; gap: 14px; margin-top: 22px; }
+.noteItem { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: rgba(168, 80, 31, 0.07); color: inherit; text-decoration: none; }
+.noteItem:hover, .noteItem:focus-visible { background: rgba(168, 80, 31, 0.13); }
+.noteDate { font: 12px var(--mono); letter-spacing: 0.06em; color: var(--accent); }
+.noteTitle { font: 400 23px/1.25 var(--serif); }
+.noteSummary { font-size: 16px; line-height: 1.5; opacity: 0.85; }
+.noteRead { margin-top: 4px; font: 12px var(--mono); letter-spacing: 0.06em; color: var(--accent); }

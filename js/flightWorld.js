@@ -60,15 +60,16 @@ class FlightWorld {
       { id: 'hangar', key: '3', name: 'Engineering & Projects', blurb: 'My work on aircraft flight control, and the projects I have built.', x_m: 2400, y_m: 1500, runwayHeading_rad: -0.2, labelHeight_m: 70, panelBg: '#34495A', panelInk: '#F3EEE1' },
       { id: 'nature', key: '4', name: 'Wildlife Photography', blurb: 'My photographs of animals and birds.', x_m: 1000, y_m: 1560, runwayHeading_rad: -0.4, labelHeight_m: 60, panelBg: '#3E4F3A', panelInk: '#F3EEE1' },
       { id: 'summit', key: '5', name: 'Hobbies', blurb: 'Football, badminton, chess, trekking, cooking and more.', x_m: 2250, y_m: 820, runwayHeading_rad: -0.5, labelHeight_m: 60, panelBg: '#5F6040', panelInk: '#F3EEE1' },
-      { id: 'signal', key: '6', name: 'Contact', blurb: 'Email, links, and my CV.', x_m: 1550, y_m: 1800, runwayHeading_rad: 0.35, labelHeight_m: 130, panelBg: '#2A2F33', panelInk: '#F3EEE1' }
+      { id: 'signal', key: '6', name: 'Contact', blurb: 'Email, links, and my CV.', x_m: 1550, y_m: 1800, runwayHeading_rad: 0.35, labelHeight_m: 130, panelBg: '#2A2F33', panelInk: '#F3EEE1' },
+      { id: 'notes', key: '7', name: 'Notes', blurb: 'Write-ups on how things work, starting with this map.', x_m: 290, y_m: 1990, runwayHeading_rad: 0, scale: 1.0, labelHeight_m: 50, panelBg: '#D9E3E6', panelInk: '#22343C' }
     ];
-    this.shortLabels = { home: 'ABOUT', research: 'RESEARCH', hangar: 'PROJECTS', nature: 'PHOTOGRAPHY', summit: 'HOBBIES', signal: 'CONTACT' };
+    this.shortLabels = { home: 'ABOUT', research: 'RESEARCH', hangar: 'PROJECTS', nature: 'PHOTOGRAPHY', summit: 'HOBBIES', signal: 'CONTACT', notes: 'NOTES' };
     this.fieldNotes = [
       { id: 'kuramoto', title: 'Why fireflies flash together', text: 'In parts of Southeast Asia, whole trees of fireflies flash in unison with no leader. Each one adjusts its rhythm toward its neighbours. The Kuramoto model, central to my research, describes exactly this.', x_m: 1380, y_m: 860, hidden: false },
       { id: 'lorenz', title: 'The Lorenz attractor', text: 'In 1963 Edward Lorenz reduced air convection to three equations and found that tiny differences grow without bound. This is chaos. The butterfly shape etched below is his attractor.', x_m: 1300, y_m: 330, hidden: false },
       { id: 'phugoid', title: 'The phugoid', text: 'Disturb a trimmed aircraft and it slowly swaps height for speed and back, like a pendulum. Pilots call this the phugoid. The track below follows one as it dies away.', x_m: 2000, y_m: 1330, hidden: false },
       { id: 'murmuration', title: 'How starlings flock', text: 'In a starling flock, each bird watches only about seven neighbours. There is no leader, yet thousands turn as one.', x_m: 560, y_m: 1000, hidden: false },
-      { id: 'lostFrame', title: 'Hidden photo', text: '[Your favourite photograph, and the story behind it.]', x_m: 210, y_m: 2040, hidden: true }
+      { id: 'lostFrame', title: 'Hidden photo', text: '[Your favourite photograph, and the story behind it.]', x_m: 100, y_m: 1680, hidden: true }
     ];
     this.photoSlots = [
       { species: '[Species]', place: '[Place · year]', span: 6, ratio: '16 / 9', radius: '8px 8px 50% 50% / 8px 8px 12% 12%' },
@@ -216,6 +217,9 @@ class FlightWorld {
   hash(i) { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); }
   wrapAngle(a_rad) { while (a_rad > Math.PI) a_rad -= 2 * Math.PI; while (a_rad < -Math.PI) a_rad += 2 * Math.PI; return a_rad; }
   clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  // Size factor of one airfield. Notes is smaller than the others (scale 1.0 against 1.5).
+  sizeOf(a) { return a.scale || this.airportScale; }
+
   smooth(u) { u = this.clamp(u, 0, 1); return u * u * (3 - 2 * u); }
 
   // Runway numbers: compass bearing of each direction, in tens of degrees.
@@ -285,10 +289,10 @@ class FlightWorld {
     const total = tiers.reduce((n, t) => n + t.words.length, 0);
 
     // Places to keep clear: discs (x, y, radius) and the phugoid track.
-    const discs = this.airports.map((a) => [a.x_m, a.y_m, (a.id === 'nature' ? 270 : 215) * this.airportScale])
+    const discs = this.airports.map((a) => [a.x_m, a.y_m, (a.id === 'nature' ? 270 : 215) * this.sizeOf(a)])
       .concat((this.villages || []).map((v) => [v[0], v[1], 70]))
       .concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, n.id === 'kuramoto' ? 110 : 40]))
-      .concat([[1300, 330, 210], [2260, 2110, 330], [370, 2112, 290]])
+      .concat([[1300, 330, 210], [2260, 2110, 330]])
       .concat(this.spotHeights.map((pk) => [pk[0] + 40, pk[1], 75]));
     const track = [[1778, 1306], [2238, 1486]], trackClear_m = 80;
     const distToSegment = (px, py, ax, ay, bx, by) => {
@@ -619,7 +623,7 @@ class FlightWorld {
         if (k <= 0 || k % 5 !== 0 || Math.abs(h - (0.12 + k * interval)) > 0.006) continue;
         const x = i * step_m, y = j * step_m;
         if (placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < 380)) continue;
-        if (this.airports.some((a) => Math.hypot(a.x_m - x, a.y_m - y) < 340 * this.airportScale)) continue;
+        if (this.airports.some((a) => Math.hypot(a.x_m - x, a.y_m - y) < 340 * this.sizeOf(a))) continue;
         if (this.keywordBoxes.some((b) => x > b.x - 40 && x < b.x + b.w + 40 && y > b.y - 20 && y < b.y + b.h + 20)) continue;
         const gx = grid[j * cols + i + 1] - grid[j * cols + i - 1], gy = grid[(j + 1) * cols + i] - grid[(j - 1) * cols + i];
         if (Math.hypot(gx, gy) < 0.012) continue;
@@ -646,7 +650,7 @@ class FlightWorld {
         const h = this.terrainHeight(c[0] + dx, c[1] + dy);
         if (h > bestH) { bestH = h; best = [c[0] + dx, c[1] + dy]; }
       }
-      if (this.airports.some((a) => Math.hypot(a.x_m - best[0], a.y_m - best[1]) < 260 * this.airportScale)) return;
+      if (this.airports.some((a) => Math.hypot(a.x_m - best[0], a.y_m - best[1]) < 260 * this.sizeOf(a))) return;
       peaks.push([best[0], best[1], bestH]);
     });
     return peaks;
@@ -689,7 +693,7 @@ class FlightWorld {
 
   drawForestStipple(ctx) {
     const rand = this.makeRandom(42), W = this.worldWidth_m, H = this.worldHeight_m;
-    const avoid = this.airports.map((a) => [a.x_m, a.y_m, 300 * this.airportScale]).concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, 140])).concat([[1300, 330, 200], [2260, 2120, 300]]);
+    const avoid = this.airports.map((a) => [a.x_m, a.y_m, 300 * this.sizeOf(a)]).concat(this.fieldNotes.map((n) => [n.x_m, n.y_m, 140])).concat([[1300, 330, 200], [2260, 2120, 300]]);
     for (let k = 0; k < 60000; k++) {
       const x = 40 + rand() * (W - 80), y = 40 + rand() * (H - 80);
       const f = this.forestDensity(x, y);
@@ -814,20 +818,27 @@ class FlightWorld {
 
   // Flat parts of each airfield, painted into the ground texture.
   drawAirportGround(ctx, a) {
-    const grass = a.id === 'nature';
-    ctx.save(); ctx.translate(a.x_m, a.y_m); ctx.rotate(a.runwayHeading_rad); ctx.scale(this.airportScale, this.airportScale);
-    ctx.fillStyle = 'rgba(236,214,186,0.92)';
-    ctx.beginPath(); ctx.roundRect(-180, -62, 360, 182, 26); ctx.fill();
-    ctx.setLineDash([10, 6]); ctx.strokeStyle = 'rgba(168,80,31,0.55)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+    const grass = a.id === 'nature', lake = a.id === 'notes';
+    ctx.save(); ctx.translate(a.x_m, a.y_m); ctx.rotate(a.runwayHeading_rad); ctx.scale(this.sizeOf(a), this.sizeOf(a));
+    if (lake) {
+      // Notes: a pale lake-blue pad with a solid teal border, instead of the sand pad.
+      ctx.fillStyle = 'rgba(202,215,220,0.95)';
+      ctx.beginPath(); ctx.roundRect(-180, -62, 360, 182, 6); ctx.fill();
+      ctx.strokeStyle = 'rgba(94,127,142,0.85)'; ctx.lineWidth = 1.2; ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(236,214,186,0.92)';
+      ctx.beginPath(); ctx.roundRect(-180, -62, 360, 182, 26); ctx.fill();
+      ctx.setLineDash([10, 6]); ctx.strokeStyle = 'rgba(168,80,31,0.55)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+    }
     if (!grass) {
-      const asphalt = '#5E625D', taxi = '#777B74';
+      const asphalt = lake ? '#3F5A66' : '#5E625D', taxi = lake ? '#5E7F8E' : '#777B74';
       ctx.fillStyle = taxi;
       ctx.fillRect(-132, 40, 264, 9);
       [-128, 0, 128].forEach((x) => ctx.fillRect(x - 4.5, 13, 9, 30));
-      ctx.fillStyle = '#C7C1B1'; ctx.fillRect(-72, 56, 144, 40);
+      ctx.fillStyle = lake ? '#B5C6CD' : '#C7C1B1'; ctx.fillRect(-72, 56, 144, 40);
       ctx.strokeStyle = 'rgba(42,42,38,0.55)'; ctx.lineWidth = 0.8; ctx.strokeRect(-72, 56, 144, 40);
       ctx.fillRect(-4, 49, 8, 7);
-      ctx.strokeStyle = 'rgba(201,162,74,0.9)'; ctx.lineWidth = 0.8;
+      ctx.strokeStyle = lake ? 'rgba(243,238,225,0.8)' : 'rgba(201,162,74,0.9)'; ctx.lineWidth = 0.8;
       ctx.beginPath(); ctx.moveTo(-132, 44.5); ctx.lineTo(132, 44.5); ctx.stroke();
       for (let x = -60; x <= 60; x += 30) { ctx.beginPath(); ctx.moveTo(x, 58); ctx.lineTo(x, 74); ctx.stroke(); }
       ctx.fillStyle = asphalt; ctx.fillRect(-142, -13, 284, 26);
@@ -839,7 +850,7 @@ class FlightWorld {
       [-78, 72].forEach((x) => { ctx.fillRect(x, -7, 8, 2.4); ctx.fillRect(x, 4.6, 8, 2.4); });
       [-56, 52].forEach((x) => { ctx.fillRect(x, -6, 4, 1.4); ctx.fillRect(x, 4.6, 4, 1.4); });
       ctx.font = '600 11px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      // The airport's number (1–6) painted at both ends of the runway.
+      // The airport's number (1–7) painted at both ends of the runway.
       ctx.save(); ctx.translate(-115, 0); ctx.rotate(Math.PI / 2); ctx.fillText(a.key, 0, 0); ctx.restore();
       ctx.save(); ctx.translate(115, 0); ctx.rotate(-Math.PI / 2); ctx.fillText(a.key, 0, 0); ctx.restore();
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -869,7 +880,7 @@ class FlightWorld {
     }
     const onStage = e.target === this.stageEl;
     if (isDown && k === 'Escape') { this.setState({ selectedId: null, noteId: null, menuOpen: false }); return; }
-    if (isDown && /^[1-6]$/.test(k)) { this.openPanel(this.airports[Number(k) - 1].id); return; }
+    if (isDown && /^[1-9]$/.test(k) && Number(k) <= this.airports.length) { this.openPanel(this.airports[Number(k) - 1].id); return; }
     if (isDown && k === 'Enter' && onStage && this.state.selectedId) { this.openPanel(this.state.selectedId); e.preventDefault(); return; }
     const isUp = k === 'ArrowUp' || k === 'w' || k === 'W';
     const isDown_ = k === 'ArrowDown' || k === 's' || k === 'S';
@@ -927,7 +938,7 @@ class FlightWorld {
     const w = this.screenToWorld(sx, sy);
     for (let i = 0; i < this.airports.length; i++) {
       const a = this.airports[i];
-      if (Math.hypot(w[0] - a.x_m, w[1] - a.y_m) < 170 * this.airportScale) return a.id;
+      if (Math.hypot(w[0] - a.x_m, w[1] - a.y_m) < 170 * this.sizeOf(a)) return a.id;
     }
     return null;
   }
@@ -1044,7 +1055,7 @@ class FlightWorld {
     let best = null, bestDist_m = 1e9;
     for (let i = 0; i < this.airports.length; i++) {
       const a = this.airports[i], d_m = Math.hypot(p.x_m - a.x_m, p.y_m - a.y_m);
-      if (d_m < 320 * this.airportScale && d_m < bestDist_m && a.id !== this.suppressLandingId) { best = a; bestDist_m = d_m; }
+      if (d_m < 320 * this.sizeOf(a) && d_m < bestDist_m && a.id !== this.suppressLandingId) { best = a; bestDist_m = d_m; }
     }
     return best;
   }
@@ -1059,7 +1070,7 @@ class FlightWorld {
     let landHeading_rad = a.runwayHeading_rad;
     if (Math.cos(p.heading_rad - landHeading_rad) < 0) landHeading_rad += Math.PI;
     const dx = Math.cos(landHeading_rad), dy = Math.sin(landHeading_rad);
-    const S = this.airportScale, touchdown = [a.x_m - dx * 70 * S, a.y_m - dy * 70 * S], stop = [a.x_m + dx * 60 * S, a.y_m + dy * 60 * S];
+    const S = this.sizeOf(a), touchdown = [a.x_m - dx * 70 * S, a.y_m - dy * 70 * S], stop = [a.x_m + dx * 60 * S, a.y_m + dy * 60 * S];
     const dist_m = Math.hypot(touchdown[0] - p.x_m, touchdown[1] - p.y_m);
     const k_m = Math.max(60, Math.min(260, dist_m * 0.6));
     this.landing = {
@@ -1159,7 +1170,7 @@ class FlightWorld {
         } else {
           turnInput = steerToward(a.x_m, a.y_m);
         }
-        if (Math.hypot(a.x_m - p.x_m, a.y_m - p.y_m) < 220 * this.airportScale) { this.suppressLandingId = null; this.beginLanding(a); return; }
+        if (Math.hypot(a.x_m - p.x_m, a.y_m - p.y_m) < 220 * this.sizeOf(a)) { this.suppressLandingId = null; this.beginLanding(a); return; }
       }
       const margin_m = 140;
       if (p.x_m < margin_m || p.x_m > this.worldWidth_m - margin_m || p.y_m < margin_m || p.y_m > this.worldHeight_m - margin_m) {
@@ -1176,7 +1187,7 @@ class FlightWorld {
       p.y_m += Math.sin(p.heading_rad) * p.speed_mps * dt_s;
       if (this.suppressLandingId) {
         const s = this.airportById(this.suppressLandingId);
-        if (Math.hypot(p.x_m - s.x_m, p.y_m - s.y_m) > 360 * this.airportScale) this.suppressLandingId = null;
+        if (Math.hypot(p.x_m - s.x_m, p.y_m - s.y_m) > 360 * this.sizeOf(s)) this.suppressLandingId = null;
       }
     }
     const climbRate_mps = (p.altitudeFraction - altitudeBefore) * this.cruiseAltitude_m / Math.max(dt_s, 1e-3);
@@ -1428,7 +1439,7 @@ class FlightWorld {
     const add = (y_m, footprint, z1, shadow, draw) => items.push({ y_m: y_m, footprint: footprint, z1: z1, shadow: shadow, draw: draw });
     this.airports.forEach((a) => {
       // Every airfield building is scaled by S: positions, footprints and heights.
-      const S = this.airportScale;
+      const S = this.sizeOf(a);
       const h = a.runwayHeading_rad, c = Math.cos(h), s = Math.sin(h);
       const local = (lx, ly) => [a.x_m + (lx * c - ly * s) * S, a.y_m + (lx * s + ly * c) * S];
       const rect = (x, y, w, d, hd) => this.rotatedRect(x, y, w * S, d * S, hd);
@@ -1473,6 +1484,20 @@ class FlightWorld {
       } else if (a.id === 'summit') {
         const hu = local(-60, 112), hut = rect(hu[0], hu[1], 26, 18, h);
         addS(hu[1], hut, 12, true, (ctx) => prism(ctx, hut, 0, 12, stone));
+      } else if (a.id === 'notes') {
+        // Reading hut (teal roof, matching the lake-blue pad): walls, a pitched roof built from narrowing steps, and a mast with a flag.
+        const hu = local(-62, 112), wall = rect(hu[0], hu[1], 30, 20, h);
+        addS(hu[1], wall, 19, true, (ctx) => {
+          prism(ctx, wall, 0, 11, stone);
+          for (let k = 0; k < 4; k++) prism(ctx, rect(hu[0], hu[1], 32, 22 * (1 - k / 4), h), 11 + 2 * k, 13 + 2 * k, ['#4E6E7C', '#3F5A66', '#30474F']);
+        });
+        const p = local(-30, 100);
+        addS(p[1], [], 0, false, (ctx) => {
+          const b = this.project(p[0], p[1], 0), t = this.project(p[0], p[1], 30 * S);
+          if (!b || !t) return;
+          ctx.strokeStyle = this.ink; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+          this.polygon3(ctx, [[p[0], p[1], 30 * S], [p[0] + 16 * S, p[1], 28 * S], [p[0] + 16 * S, p[1], 25 * S], [p[0], p[1], 24 * S]], '#F3EEE1', '#3F5A66');
+        });
       } else if (a.id === 'signal') {
         const m = local(-70, 112), top_m = 110 * S;
         addS(m[1], rect(m[0], m[1], 10, 10, 0), top_m, false, (ctx) => {
@@ -1738,7 +1763,7 @@ class FlightWorld {
     highlightIds.forEach((id) => {
       const a = this.airportById(id), c = Math.cos(a.runwayHeading_rad), s = Math.sin(a.runwayHeading_rad);
       ctx.strokeStyle = 'rgba(168,80,31,0.85)'; ctx.lineWidth = 1.4; ctx.setLineDash([12, 6]);
-      const S = this.airportScale;
+      const S = this.sizeOf(a);
       this.pathOnGround(ctx, [[a.x_m - c * 900, a.y_m - s * 900], [a.x_m - c * 150 * S, a.y_m - s * 150 * S]], 0); ctx.stroke();
       this.pathOnGround(ctx, [[a.x_m + c * 150 * S, a.y_m + s * 150 * S], [a.x_m + c * 900, a.y_m + s * 900]], 0); ctx.stroke();
       ctx.setLineDash([]);
@@ -2036,7 +2061,7 @@ class FlightWorld {
       guideLeft: narrow ? '12px' : '18px', guideRight: narrow ? '12px' : 'auto', guideBottom: narrow ? '176px' : '28px', guideWidth: narrow ? 'auto' : '360px',
       miniRight: narrow ? '12px' : '18px', miniTop: narrow ? '72px' : 'auto', miniBottom: narrow ? 'auto' : '22px',
       miniWidth: narrow ? '132px' : '240px', miniHeight: narrow ? '91px' : '165px',
-      logbook: narrow ? st.visited.length + '/6 VISITED' : 'VISITED ' + st.visited.length + ' OF 6 · FACTS ' + st.discovered.length + ' OF ' + this.fieldNotes.length,
+      logbook: narrow ? st.visited.length + '/' + this.airports.length + ' VISITED' : 'VISITED ' + st.visited.length + ' OF ' + this.airports.length + ' · FACTS ' + st.discovered.length + ' OF ' + this.fieldNotes.length,
       panelOpen: !!panel, panelName: panel ? panel.name : '', panelKicker: panel ? 'AIRPORT ' + panel.key : '',
       panelBg: panel ? panel.panelBg : '#2F3B35', panelInk: panel ? panel.panelInk : '#F3EEE1',
       pLeft: narrow ? '0px' : 'auto', pRight: narrow ? '0px' : '16px', pTop: narrow ? '26%' : '16px', pBottom: narrow ? '0px' : '16px',
@@ -2305,6 +2330,10 @@ class FlightWorld {
       body = `<p>What I do when I'm not working.</p>
         <svg class="wave" viewBox="0 0 440 150" role="img" aria-label="Hobbies: ${esc((siteContent.hobbies || []).join(', '))}"><path id="summitWave" d="M0,110 C80,30 160,30 230,80 S360,140 440,60" fill="none" stroke="#2A2A26" stroke-width="1" opacity="0.25"></path><text><textPath href="#summitWave" startOffset="2%">${esc((siteContent.hobbies || []).join(' · '))}</textPath></text></svg>` +
         `<p>${esc(siteContent.hobbiesNote || '')}</p>`;
+    } else if (st.panelId === 'notes') {
+      const posts = siteContent.posts || [];
+      body = '<p>Write-ups on how things work, starting with this website.</p><div class="noteList">' +
+        posts.map((n) => `<a class="noteItem" href="${esc(n.href)}" data-goatcounter-click="note-${esc(n.id)}"><span class="noteDate">${esc(n.date)}</span><span class="noteTitle">${esc(n.title)}</span><span class="noteSummary">${esc(n.summary)}</span><span class="noteRead">READ →</span></a>`).join('') + '</div>';
     } else if (st.panelId === 'signal') {
       const rows = [['GITHUB', links.github, '↗'], ['LINKEDIN', links.linkedin, '↗'], ['ORCID', links.orcid, '↗'], ['CV (PDF)', links.cvPdf, '↓']].filter((r) => r[1]);
       body = `<p class="lead">Get in touch.</p><a class="email" href="mailto:${esc(siteContent.email)}">${esc(siteContent.email)}</a><div class="linkList">` +
